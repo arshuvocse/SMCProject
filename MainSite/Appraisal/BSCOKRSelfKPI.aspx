@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="BSCOKRSelfKPI.aspx.cs" Inherits="Appraisal_BSCOKRSelfKPI" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="BSCOKRSelfKPI.aspx.cs" Inherits="Appraisal_BSCOKRSelfKPI" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
@@ -371,7 +371,7 @@
 
             dimensionHeader.innerHTML = (MValue === "OKR" ? "OKR Dimension" : "BSC Dimension") + redAsterisk;
             lblHead.innerHTML = (MValue === "OKR" ? "OKR Setup" : "BSC Setup") + redAsterisk;
-            $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+            $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
 
             // Call this function on relevant events, such as when a row is added, removed, or modified
@@ -574,7 +574,7 @@
                 $('#gv_AppraisalFunc').append(newRow);
                 updateSerialNumbers();
                 const redAsterisk = '<span style="color: red;">*</span>';
-                $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+                $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
             });
            
@@ -770,14 +770,8 @@
                         $(this).find('.txtWeightage').removeClass('input-error');
                     }
 
-                    // Validate Initiatives
-                    if (!initiatives) {
-                        isValid = false;
-                        errorMessage += 'Initiatives are required.\n';
-                        $(this).find('.txtInitiatives').addClass('input-error');
-                    } else {
-                        $(this).find('.txtInitiatives').removeClass('input-error');
-                    }
+                    // Validate Initiatives (Optional)
+                    $(this).find('.txtInitiatives').removeClass('input-error');
 
                     // Validate Deadline
                     if (!deadline) {
@@ -811,9 +805,10 @@
             var totalScore = 0;
 
             $('#gv_AppraisalPartB tr').each(function () {
-                var skillType = $(this).find('input[type="radio"]:checked').siblings('label').text().trim();
+                var $checkedRadio = $(this).find('input[type="radio"]:checked');
+                var skillType = $checkedRadio.val() || $checkedRadio.siblings('label').text().trim();
                 var skillInfo;
-                var hasSkillType = skillType !== '';
+                var hasSkillType = !!skillType;
 
                 // Validate Skill Type
                 if (!hasSkillType) {
@@ -882,6 +877,11 @@
             return isValid;
         }
 
+        function getQueryStringParameter(name) {
+            const urlParams = new URLSearchParams(window.location.search);
+            return urlParams.get(name);
+        }
+
         function submitData(actionType) {
 
             var isPartAValid = true;
@@ -903,7 +903,7 @@
             if (isPartAValid && isPartBValid) {
                 var funcRowsData = [];
 
-                $('#gv_AppraisalFunc tr').each(function () {
+                $('#gv_AppraisalFunc > tr').each(function () {
                     if ($(this).find('td').length === 0) return; // Skip header or empty rows
                     var dimensionTxt = $(this).find('.ddlBSCDimension option:selected').text() || null;
 
@@ -911,6 +911,17 @@
                     var objectiveGoal = $(this).find('.txtObjectiveGoal').val() || null;
 
                     $(this).find('.nestedTableBody tr').each(function () {
+                        var deadlineVal = $(this).find('.txtDeadline').val();
+                        var deadlineIso = null;
+                        if (deadlineVal) {
+                            try {
+                                var d = new Date(deadlineVal);
+                                deadlineIso = isNaN(d.getTime()) ? deadlineVal : d.toISOString();
+                            } catch (e) {
+                                deadlineIso = deadlineVal;
+                            }
+                        }
+
                         var rowData = {
                             Dimension: dimension,
                             DimensionStr: dimensionTxt,
@@ -918,7 +929,7 @@
                             KPIMeasure: $(this).find('.txtKPI').val() || null,
                             KpiWeight: parseFloat($(this).find('.txtWeightage').val()) || 0,
                             Initiatives: $(this).find('.txtInitiatives').val() || null,
-                            Deadline: $(this).find('.txtDeadline').val() ? new Date($(this).find('.txtDeadline').val()).toISOString() : null
+                            Deadline: deadlineIso
                         };
 
                         funcRowsData.push(rowData);
@@ -928,7 +939,8 @@
                 var partBRowsData = [];
 
                 $('#gv_AppraisalPartB tr').each(function () {
-                    var selectedType = $(this).find('input[type="radio"]:checked').siblings('label').text().trim();
+                    var $checkedRadio = $(this).find('input[type="radio"]:checked');
+                    var selectedType = $checkedRadio.val() || $checkedRadio.siblings('label').text().trim();
                     var skillInfo;
 
                     // Set SkillInfo based on SkillType
@@ -940,7 +952,7 @@
 
                     // Collect data from each row
                     var rowData = {
-                        SkillType: selectedType || null, // Use the selected radio button text
+                        SkillType: selectedType || null, // Use the selected radio button text/value
                         SkillInfo: skillInfo, // Conditionally set SkillInfo
                         SupportingEmp: $(this).find('textarea').val() || null,
                         Score: parseFloat($(this).find('input[id^="Score_"]').val()) || 0,
@@ -957,11 +969,21 @@
                 //};
 
                 //console.log("Sending request data:", JSON.stringify(requestData, null, 2));
-                var Comments =  document.getElementById('txt_Comments').value;
+                var Comments = $('#txt_Comments').length ? $('#txt_Comments').val() : '';
+                var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+                var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
                 $.ajax({
                     type: "POST",
                     url: "BSCOKRSelfKPI.aspx/SaveData",
-                    data: JSON.stringify({ FuncData: funcRowsData, PartBData: partBRowsData, actionType: actionType, Comments: Comments, Frm: 'User' }),
+                    data: JSON.stringify({ 
+                        FuncData: funcRowsData, 
+                        PartBData: partBRowsData, 
+                        actionType: actionType, 
+                        Comments: Comments, 
+                        Frm: 'User',
+                        empInfoId: empInfoId,
+                        financialYearId: financialYearId
+                    }),
                     contentType: "application/json; charset=utf-8",
                     dataType: "json",
                     success: function (response) {
@@ -984,13 +1006,30 @@
 
         }
 
-
+        function formatDateForInput(dateStr) {
+            if (!dateStr) return '';
+            try {
+                if (typeof dateStr === 'string' && dateStr.indexOf('/Date(') !== -1) {
+                    var match = dateStr.match(/-?\d+/);
+                    if (match) {
+                        var ms = parseInt(match[0], 10);
+                        var d = new Date(ms);
+                        return isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
+                    }
+                }
+                var d2 = new Date(dateStr);
+                return isNaN(d2.getTime()) ? '' : d2.toISOString().split('T')[0];
+            } catch (e) {
+                return '';
+            }
+        }
 
         function EmployeeInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
             $.ajax({
                 type: "POST",
                 url: "BSCOKRSelfKPI.aspx/GetEmpinfo",
-                data: JSON.stringify({}),
+                data: JSON.stringify({ empInfoId: empInfoId }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                 success: function (response) {
@@ -1031,40 +1070,43 @@
             });
 
         }
+
         function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
             $.ajax({
                 type: "POST",
                 url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-                data: JSON.stringify({}),
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                 success: function (response) {
                     var data = response.d;
                     var tbody = $("#gv_AppraisalFunc");
-                    if (Array.isArray(data)) {
-                        data.forEach(function (item, index) {
-                            tbody.empty(); // Clear the table body
-                        })
+                    if (Array.isArray(data) && data.length > 0) {
+                        tbody.empty(); // Clear the table body ONCE if saved data exists
                     }
                     var _t = 0;
                     var serialNumber = 1; // Initialize serial number counter
-                    if (Array.isArray(data)) {
+                    if (Array.isArray(data) && data.length > 0) {
                         data.forEach(function (item, index) {
                             var isMatched = false;
                             _t = _t + (item.KpiWeight ? parseFloat(item.KpiWeight) : 0);
                             $("#gv_AppraisalFunc > tr").each(function () {
                             
-                                var existingDimension = $(this).find('.ddlBSCDimension').val();
-                                var existingObjectiveGoal = $(this).find('.txtObjectiveGoal').val();
+                                var existingDimension = String($(this).find('.ddlBSCDimension').val() || '').trim();
+                                var existingObjectiveGoal = String($(this).find('.txtObjectiveGoal').val() || '').trim();
+                                var itemDimension = String(item.Dimension || '').trim();
+                                var itemObjectiveGoal = String(item.ObjectiveGoal || '').trim();
 
-                                if (existingDimension === item.Dimension && existingObjectiveGoal === item.ObjectiveGoal) {
-                                    var deadlineDate = item.Deadline ? new Date(parseInt(item.Deadline.replace(/\/Date\((\d+)\)\//, '$1'))) : null;
+                                if (existingDimension === itemDimension && existingObjectiveGoal === itemObjectiveGoal) {
+                                    var deadlineDateStr = formatDateForInput(item.Deadline || item.deadlineDate);
                                     var newNestedRow = `
                 <tr>
                     <td><textarea rows="1" class="form-control txtKPI fixed-width-textarea">${item.KPIMeasure}</textarea></td>
                     <td><input    type="decimal"  oninput="validateNumericInput(this)"      class="form-control form-control-sm txtWeightage"  placeholder="Number Only"  value="${item.KpiWeight}" /></td>
                     <td><textarea rows="1" class="form-control txtInitiatives fixed-widthInitiative-textarea">${item.Initiatives}</textarea></td>
-                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDate ? deadlineDate.toISOString().split('T')[0] : ""}" /></td>
+                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDateStr}" /></td>
                     <td><button  type="button"   class="btn btn-danger btn-sm btn_RemoveRowNested"><i class="fa fa-trash"></i>&nbsp; </button></td>
                 </tr>
                 `;
@@ -1080,7 +1122,7 @@
                             });
 
                             if (!isMatched) {
-                                var deadlineDate = item.Deadline ? new Date(parseInt(item.Deadline.replace(/\/Date\((\d+)\)\//, '$1'))) : null;
+                                var deadlineDateStr = formatDateForInput(item.Deadline || item.deadlineDate);
                                 var newRow = `
             <tr>
                 <td class="serial-number">${serialNumber++}</td>
@@ -1115,7 +1157,7 @@
                                     <td><textarea rows="1" class="form-control txtKPI fixed-width-textarea">${item.KPIMeasure}</textarea></td>
                                     <td><input    type="decimal"       oninput="validateNumericInput(this)" class="form-control form-control-sm txtWeightage"  placeholder="Number Only"  value="${item.KpiWeight}" /></td>
                                     <td><textarea rows="1" class="form-control txtInitiatives fixed-widthInitiative-textarea">${item.Initiatives}</textarea></td>
-                                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDate ? deadlineDate.toISOString().split('T')[0] : ""}" /></td>
+                                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDateStr}" /></td>
                                     <td><button     class="btn btn-danger btn-sm btn_RemoveRowNested"><i class="fa fa-trash"></i>&nbsp; 
                                     </button></td>
                                 </tr>
@@ -1139,9 +1181,6 @@
             `;
                                 $("#gv_AppraisalFunc").append(newRow);
 
-
-                              
-                                 
                                 updateTotalWeightage();
                                 
                                 $(".KPIHeader").text(MValueEdit === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure");
@@ -1303,30 +1342,24 @@
 
         // Function to fetch and populate data
         function PartBFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
             $.ajax({
                 type: "POST",
                 url: "BSCSelfFunctionalApproval.aspx/GetPartBDataList", // Update this URL to your actual web service
-                data: JSON.stringify({}),
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                 success: function (response) {
                     var data = response.d; // Assuming response.d contains the data
 
                     var tbody = $("#gv_AppraisalPartB");
-                    if (Array.isArray(data)) {
+                    if (Array.isArray(data) && data.length > 0) {
+                        tbody.empty(); // Clear the table body ONCE
                         data.forEach(function (item, index) {
-                            tbody.empty(); // Clear the table body
-                        })
-                    } // Clear the table body
-
-                    if (Array.isArray(data)) {
-                        data.forEach(function (item, index) {
-                            var newRow = createNewRow(index, item);
-                            tbody.append(newRow);
+                            createNewRow(index, item);
                         });
-
-
-                    } else {
+                    } else if (!Array.isArray(data)) {
                         console.error("Data is not an array:", data);
                     }
 

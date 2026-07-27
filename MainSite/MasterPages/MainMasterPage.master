@@ -1,4 +1,4 @@
-﻿<%@ Master Language="C#" AutoEventWireup="true" CodeFile="MainMasterPage.master.cs" Inherits="MasterPages_MainMasterPage" %>
+<%@ Master Language="C#" AutoEventWireup="true" CodeFile="MainMasterPage.master.cs" Inherits="MasterPages_MainMasterPage" %>
 
 <!DOCTYPE html>
 <html lang="en">
@@ -1258,7 +1258,7 @@
         <script type="text/javascript" src="../Assets/js/vendors/mcustomscrollbar/jquery.mCustomScrollbar.concat.min.js"></script>
 
         <script type="text/javascript" src="../Assets/js/vendors/moment/moment-with-locales.min.js"></script>
-        <%--<script type="text/javascript" src="../Assets/js/vendors/echarts/echarts.min.js"></script>--%>
+        <script type="text/javascript" src="../Assets/js/vendors/echarts/echarts.min.js"></script>
         <script type="text/javascript" src="../Assets/js/vendors/select2/select2.min.js"></script>
         <script type="text/javascript" src="../Assets/js/vendors/daterangepicker/daterangepicker.js"></script>
         <script type="text/javascript" src="../Assets/js/vendors/raty/jquery.raty.js"></script>

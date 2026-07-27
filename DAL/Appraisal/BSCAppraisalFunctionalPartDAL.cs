@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -317,45 +317,63 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
 
 
         public int SaveAppraisalMaster(AppraisalMaster aMaster, string user)
-       {
-           try
-           {
-               List<SqlParameter> aParameters = new List<SqlParameter>();
+        {
+            try
+            {
+                List<SqlParameter> aParameters = new List<SqlParameter>();
 
-               aParameters.Add(new SqlParameter("@BSCAppraisalMasterId", aMaster.BSCAppraisalMasterId));
-               aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
-               aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
-               aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
-               aParameters.Add(new SqlParameter("@EntryBy", user));
-               aParameters.Add(new SqlParameter("@EntryDate", System.DateTime.Now));
-               int pk = 0;
-              
+                aParameters.Add(new SqlParameter("@BSCAppraisalMasterId", aMaster.BSCAppraisalMasterId));
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
+                aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
+                aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
+                aParameters.Add(new SqlParameter("@EntryBy", user ?? ""));
+                aParameters.Add(new SqlParameter("@EntryDate", System.DateTime.Now));
+                int pk = 0;
 
-               //int 
+                if (aMaster.BSCAppraisalSelfMasterId <= 0)
+                {
+                    string getSelfMasterQ = @"SELECT BSCAppraisalSelfMasterId FROM tblBSCAppraisalSelfMaster WHERE EmpInfoId = @EmpInfoId AND FinancialYearId = @FinancialYearId";
+                    DataTable dtSelf = _aCommonInternalDal.DataContainerDataTable(getSelfMasterQ, aParameters, DataBase.HRDB);
+                    if (dtSelf != null && dtSelf.Rows.Count > 0 && dtSelf.Rows[0]["BSCAppraisalSelfMasterId"] != DBNull.Value)
+                    {
+                        aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(dtSelf.Rows[0]["BSCAppraisalSelfMasterId"]);
+                        SqlParameter selfParam = aParameters.Find(p => p.ParameterName == "@BSCAppraisalSelfMasterId");
+                        if (selfParam != null) selfParam.Value = aMaster.BSCAppraisalSelfMasterId;
+                    }
+                }
 
-               if (aMaster.BSCAppraisalMasterId > 0)
-               {
-                   pk = aMaster.BSCAppraisalMasterId;
-               }
-               else
-               {
-                    string delQuery = @"Delete from tblBSCAppraisalMaster where BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId ";
-               bool r = _aCommonInternalDal.DeleteDataByDeleteCommand(delQuery, aParameters, DataBase.HRDB);
+                // First: check by BSCAppraisalSelfMasterId (primary check)
+                string checkQuery = @"SELECT BSCAppraisalMasterId FROM tblBSCAppraisalMaster WHERE BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId AND @BSCAppraisalSelfMasterId > 0";
+                DataTable dtMaster = _aCommonInternalDal.DataContainerDataTable(checkQuery, aParameters, DataBase.HRDB);
 
-               string query = @"Insert into tblBSCAppraisalMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,BSCAppraisalSelfMasterId,FYDes_BSCApp) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@BSCAppraisalSelfMasterId,  (SELECT FinancialYearDesc 
-                    FROM dbo.tblFinancialYear 
-                    WHERE FinancialYearId = @FinancialYearId ))";
+                // Second: if not found by selfMasterId, check by EmpInfoId + FinancialYearId to prevent duplicate insert
+                if (dtMaster == null || dtMaster.Rows.Count == 0)
+                {
+                    string checkByEmpFinQuery = @"SELECT BSCAppraisalMasterId FROM tblBSCAppraisalMaster WHERE EmpInfoId = @EmpInfoId AND FinancialYearId = @FinancialYearId";
+                    dtMaster = _aCommonInternalDal.DataContainerDataTable(checkByEmpFinQuery, aParameters, DataBase.HRDB);
+                }
+
+                if (dtMaster != null && dtMaster.Rows.Count > 0)
+                {
+                    pk = Convert.ToInt32(dtMaster.Rows[0]["BSCAppraisalMasterId"]);
+                    string updateQuery = @"UPDATE tblBSCAppraisalMaster SET UpdateBy = @EntryBy, UpdateDate = @EntryDate, BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId WHERE BSCAppraisalMasterId = " + pk;
+                    _aCommonInternalDal.UpdateDataByUpdateCommand(updateQuery, aParameters, DataBase.HRDB);
+                }
+                else
+                {
+                    string query = @"Insert into tblBSCAppraisalMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,BSCAppraisalSelfMasterId,FYDes_BSCApp) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@BSCAppraisalSelfMasterId,  (SELECT FinancialYearDesc 
+                         FROM dbo.tblFinancialYear 
+                         WHERE FinancialYearId = @FinancialYearId ))";
                
-              pk = _aCommonInternalDal.SaveDataByInsertCommandById(query, aParameters, DataBase.HRDB); 
-               }
-               return pk;
-           }
-           catch (Exception ex)
-           {
-
-               throw ex;
-           }
-       }
+                    pk = _aCommonInternalDal.SaveDataByInsertCommandById(query, aParameters, DataBase.HRDB); 
+                }
+                return pk;
+            }
+            catch (Exception ex)
+            {
+                throw ex;
+            }
+        }
 
         public bool SaveAppraisalSelfApprove(int id, string status, string user, string remarks)
         {
@@ -760,14 +778,10 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
         {
             try
             {
-
                 string query2 = @"delete from tblBSCAppraisalFuncArea where BSCAppraisalSelfMasterId = " + selfMaster + "";
                 bool a = _aCommonInternalDal.DeleteDataByDeleteCommand(query2, DataBase.HRDB);
 
-                //string query3 = @"delete from tblAppraisalSelfFuncArea where AppraisalSelfMasterId = " + selfMaster + "";
-                //bool asd = _aCommonInternalDal.DeleteDataByDeleteCommand(query3, DataBase.HRDB);
-
-                bool result = false;
+                bool result = true;
                 foreach (var item in aList)
                 {
                     List<SqlParameter> aParameters = new List<SqlParameter>();
@@ -779,7 +793,7 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
                     aParameters.Add(new SqlParameter("@MidYearStatus", (object)item.MidYearStatus ?? DBNull.Value)); 
                     aParameters.Add(new SqlParameter("@ResultYearEnd", (object)item.ResultYearEnd ?? DBNull.Value)); 
                     aParameters.Add(new SqlParameter("@SupervisorMark", (object)item.SupervisorMark ?? DBNull.Value)); 
-                    aParameters.Add(new SqlParameter("@IsActive", (object)item.IsActive ?? DBNull.Value)); 
+                    aParameters.Add(new SqlParameter("@IsActive", true)); 
 
                     aParameters.Add(new SqlParameter("@Dimension", (object)item.Dimension ?? DBNull.Value));
                     aParameters.Add(new SqlParameter("@DimensionStr", (object)item.DimensionStr ?? DBNull.Value));
@@ -791,75 +805,7 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
                     aParameters.Add(new SqlParameter("@SelfAssessment", (object)item.SelfAssessment ?? DBNull.Value));
                     aParameters.Add(new SqlParameter("@SupervisorAssessment", (object)item.SupervisorAssessment ?? DBNull.Value));
 
-
-
-
-
-    //                if (item.BSCAppraisalSelfFucAreaId == 0)
-    //                {
-    //                    string queryD = @"   INSERT INTO [dbo].[tblBSCAppraisalSelfFuncArea]
-    //       ([BSCAppraisalSelfFucAreaId]
-    //       ,[Dimension]
-    //       ,[ObjectiveGoal]
-    //       ,[KPIMeasure]
-    //       ,[KpiWeight]
-    //       ,[Initiatives]
-    //       ,[Deadline]
-    //       ,[DimensionStr]
-    //       ,[IsActive]
-    //       ,[SelfMark]
-    //       ,[SupervisorMark]
-    //       ,[MidYearStatus]
-    //       ,[ResultYearEnd])
-    // VALUES
-    //       (@BSCAppraisalSelfFucAreaId
-    //       ,@Dimension
-    //       ,@ObjectiveGoal
-    //       ,@KPIMeasure
-    //       ,@KpiWeight
-    //       ,@Initiatives
-    //       ,@Deadline
-    //       ,@DimensionStr
-    //       ,@IsActive
-    //       ,@SelfMark
-    //       ,@SupervisorMark
-    //       ,@MidYearStatus
-    //       ,@ResultYearEnd);
-    //";
-
-    //                    int pk = _aCommonInternalDal.SaveDataByInsertCommandById(queryD, aParameters, DataBase.HRDB);
-    //                    item.BSCAppraisalSelfFucAreaId = pk;
-    //                    aParameters.Add(new SqlParameter("@BSCAppraisalSelfFuncAreaId", item.BSCAppraisalSelfFucAreaId));
-    //                }
-    //                else
-    //                {
-    //                    aParameters.Add(new SqlParameter("@BSCAppraisalSelfFuncAreaId", item.BSCAppraisalSelfFucAreaId));
-    //                    string queryD = @"    UPDATE [dbo].[tblBSCAppraisalSelfFuncArea]
-    //SET
-    //    [BSCAppraisalSelfMasterId] = @BSCAppraisalSelfMasterId,
-    //    [Dimension] = @Dimension,
-    //    [ObjectiveGoal] = @ObjectiveGoal,
-    //    [KPIMeasure] = @KPIMeasure,
-    //    [KpiWeight] = @KpiWeight,
-    //    [Initiatives] = @Initiatives,
-    //    [Deadline] = @Deadline,
-    //    [DimensionStr] = @DimensionStr,
-    //    [IsActive] = @IsActive,
-    //    [SelfMark] = @SelfMark,
-    //    [SupervisorMark] = @SupervisorMark,
-    //    [MidYearStatus] = @MidYearStatus,
-    //    [ResultYearEnd] = @ResultYearEnd
-    //WHERE 
-    //    [BSCAppraisalSelfFuncAreaId] = @BSCAppraisalSelfFuncAreaId; ";
-    //                    result = _aCommonInternalDal.SaveDataByInsertCommand(queryD, aParameters, DataBase.HRDB);
-    //                }
-
-
-                    if (item.IsActive == true)
-                    {
-
-
-                        string query = @"   INSERT INTO [dbo].[tblBSCAppraisalFuncArea]
+                    string query = @"   INSERT INTO [dbo].[tblBSCAppraisalFuncArea]
            ([BSCAppraisalMasterId]
            ,[BSCAppraisalSelfMasterId]
            ,[BSCAppraisalSelfFucAreaId]
@@ -891,26 +837,27 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
            ,@KpiWeight
            ,@Initiatives
            ,@Deadline, @SelfAssessment,@SupervisorAssessment);";
-                        result = _aCommonInternalDal.SaveDataByInsertCommand(query, aParameters, DataBase.HRDB);
-
-                    }
-
-
-                    if (result == false)
+                    bool inserted = _aCommonInternalDal.SaveDataByInsertCommand(query, aParameters, DataBase.HRDB);
+                    if (!inserted)
                     {
-                        return false;
+                        result = false;
                     }
 
-
+                    if (item.BSCAppraisalSelfFucAreaId > 0)
+                    {
+                        string queryUpdateSelf = @"UPDATE [dbo].[tblBSCAppraisalSelfFuncArea] 
+                                                   SET SelfMark = @SelfMark, 
+                                                       MidYearStatus = @MidYearStatus, 
+                                                       ResultYearEnd = @ResultYearEnd 
+                                                   WHERE BSCAppraisalSelfFucAreaId = @BSCAppraisalSelfFucAreaId";
+                        _aCommonInternalDal.UpdateDataByUpdateCommand(queryUpdateSelf, aParameters, DataBase.HRDB);
+                    }
                 }
                 return result;
-
-
             }
             catch (Exception x)
             {
-
-                throw;
+                throw x;
             }
         }
 
@@ -2547,7 +2494,7 @@ WHERE ISNULL(b.IsActive,0)=1 and     A.BSCAppraisalSelfMasterId = " + id + "";
  
 
 WITH CTE AS (
-    SELECT SelfAssessment, SupervisorAssessment,
+    SELECT b.SelfAssessment, b.SupervisorAssessment,
         '' AS KpiInfo,
         b.Initiatives,
         b.BSCAppraisalSelfFucAreaId AS AppraisalSelfFucAreaId,

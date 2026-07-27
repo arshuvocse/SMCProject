@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="MBSCOKRDetailsViewSelf.aspx.cs" Inherits="Appraisal_MBSCOKRDetailsViewSelf" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="MBSCOKRDetailsViewSelf.aspx.cs" Inherits="Appraisal_MBSCOKRDetailsViewSelf" %>
 
 <%@ Register TagPrefix="cc1" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
 <%@ Register TagPrefix="asp" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
@@ -773,7 +773,7 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
            dimensionHeader.innerHTML = (MValue === "OKR" ? "OKR Dimension" : "BSC Dimension") + redAsterisk;
            lblHead.innerHTML = (MValue === "OKR" ? "OKR Information" : "BSC Information");
-           $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+           $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
 
            // Call this function on relevant events, such as when a row is added, removed, or modified
@@ -983,7 +983,7 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
                $('#gv_AppraisalFunc').append(newRow);
                updateSerialNumbers();
                const redAsterisk = '<span style="color: red;">*</span>';
-               $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+               $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
            });
 
@@ -1427,21 +1427,21 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
            return date.toLocaleDateString('en-US', options).replace(',', '').replace(/\s+/g, '-');
        }
 
-       function KPIFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-               data: JSON.stringify({}),
-               contentType: "application/json; charset=utf-8",
-               dataType: "json",
-               success: function (response) {
-                   var data = response.d;
-                   var tbody = $("#gv_AppraisalFunc");
-                   if (Array.isArray(data)) {
-                       data.forEach(function (item, index) {
-                           tbody.empty(); // Clear the table body
-                       })
-                   }
+        function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                success: function (response) {
+                    var data = response.d;
+                    var tbody = $("#gv_AppraisalFunc");
+                    if (Array.isArray(data)) {
+                        tbody.empty(); // Clear the table body ONCE
+                    }
                    var _t = 0;
                    var serialNumber = 1; // Initialize serial number counter
                    if (Array.isArray(data)) {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -896,153 +896,187 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
    
     protected void btn_Save_OnClick(object sender, EventArgs e)
     {
-
-        if (Validation() == true)
+        try
         {
-
-            int empId = int.Parse(Request.QueryString["EmpInfoId"]);
-
-            int FinancialYearId = int.Parse(Request.QueryString["financialYearId"]);
-
-
-            DataTable dtEmp = _appPartA.CheckAlreadyExist(Convert.ToInt32(empId), FinancialYearId,
-                Convert.ToInt32(HFCompanyId.Value));
-            if (dtEmp.Rows.Count > 0)
+            if (Session["UserId"] == null || Session["EmpInfoId"] == null)
             {
-                aShowMessage.ShowMessageBox("Already Exist !!!", this);
-
+                AlertMessageBoxShow("Session Expired. Please login again.");
+                return;
             }
-            else
+
+            if (Validation() == true)
             {
-
-
-
-                List<AppraisalFunctionalArea> functional = new List<AppraisalFunctionalArea>();
-
-                for (int i = 0; i < gv_AppraisalFunc.Rows.Count; i++)
+                int empId = 0;
+                if (!string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
                 {
-                    TextBox tbKpi = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtKpi");
-                    TextBox txtWeight = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtWeight");
-                    TextBox txtWeightPer = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtWeightPer");
-                    TextBox txtTarget = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtTarget");
-                    TextBox txtTargetPer = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtTargetPer");
-                    TextBox txtDeadLine = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtDeadLine");
-                    TextBox txtMidStatus = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtMidStatus");
-                    CheckBox chkisactive = (CheckBox) gv_AppraisalFunc.Rows[i].FindControl("isActiveCheckBox");
-                    TextBox txtMark = (TextBox) gv_AppraisalFunc.Rows[i].FindControl("txtMark");
-
-                    if (tbKpi.Text != "" && txtTarget.Text != "" && txtWeight.Text != "")
-                    {
-                        AppraisalFunctionalArea area = new AppraisalFunctionalArea();
-
-                        area.KpiInfo = tbKpi.Text.Trim().ToString();
-                        area.KpiWeight = Convert.ToDecimal(txtWeight.Text.Trim().ToString());
-                        area.KpiWeightPer = Convert.ToDecimal(txtWeightPer.Text.Trim().ToString());
-                        area.Target = Convert.ToDecimal(txtTarget.Text.Trim().ToString());
-                        area.TargetPer = Convert.ToDecimal(txtTargetPer.Text.Trim().ToString());
-                        area.Deadline = Convert.ToDateTime(txtDeadLine.Text.Trim().ToString());
-                        area.IsActive = chkisactive.Checked;
-                        area.SupervisorMark = 0;
-                        area.MidYearStatus = " ";
-
-                        functional.Add(area);
-                    }
-
+                    int.TryParse(Request.QueryString["EmpInfoId"], out empId);
+                }
+                if (empId == 0 && !string.IsNullOrEmpty(id_Empid.Value))
+                {
+                    int.TryParse(id_Empid.Value, out empId);
                 }
 
-
-                AppraisalMaster aMaster = new AppraisalMaster();
-
-                aMaster.AppraisalMasterId = id_mastetID.Value == "" ? 0 : Convert.ToInt32(id_mastetID.Value);
-                aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
-                aMaster.FinancialYearId = int.Parse(Request.QueryString["financialYearId"]);
-
-
-                bool result = false;
-                if (functional.Count > 0)
+                int FinancialYearId = 0;
+                if (!string.IsNullOrEmpty(Request.QueryString["financialYearId"]))
                 {
-                    int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
-                    if (pk > 0)
-                    {
+                    int.TryParse(Request.QueryString["financialYearId"], out FinancialYearId);
+                }
+                if (FinancialYearId == 0 && ddlFinancialYear.SelectedValue != "")
+                {
+                    int.TryParse(ddlFinancialYear.SelectedValue, out FinancialYearId);
+                }
 
-                     
+                int companyId = 0;
+                if (!string.IsNullOrEmpty(HFCompanyId.Value))
+                {
+                    int.TryParse(HFCompanyId.Value, out companyId);
+                }
 
-
-
-
-
-
-                        result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                        result = SaveAppraisalSelfB(pk);
-                    }
+                DataTable dtEmp = _appPartA.CheckAlreadyExist(empId, FinancialYearId, companyId);
+                if (dtEmp.Rows.Count > 0)
+                {
+                    aShowMessage.ShowMessageBox("Already Exist !!!", this);
                 }
                 else
                 {
-                    result = false;
-                }
+                    List<AppraisalFunctionalArea> functional = new List<AppraisalFunctionalArea>();
 
-                if (result == true)
-                {
-                    ScriptManager.RegisterStartupScript(this, this.GetType(),
-                        "alert",
-                        "alert('Operation Successful...');window.location ='AppraisalSelfList.aspx';",
-                        true);
-                }
-                else
-                {
-                    AlertMessageBoxShow("Operation Failed");
+                    for (int i = 0; i < gv_AppraisalFunc.Rows.Count; i++)
+                    {
+                        TextBox tbKpi = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtKpi");
+                        TextBox txtWeight = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtWeight");
+                        TextBox txtWeightPer = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtWeightPer");
+                        TextBox txtTarget = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtTarget");
+                        TextBox txtTargetPer = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtTargetPer");
+                        TextBox txtDeadLine = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtDeadLine");
+                        TextBox txtMidStatus = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtMidStatus");
+                        CheckBox chkisactive = (CheckBox)gv_AppraisalFunc.Rows[i].FindControl("isActiveCheckBox");
+                        TextBox txtMark = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtMark");
+
+                        if (tbKpi != null && !string.IsNullOrEmpty(tbKpi.Text.Trim()) &&
+                            txtTarget != null && !string.IsNullOrEmpty(txtTarget.Text.Trim()) &&
+                            txtWeight != null && !string.IsNullOrEmpty(txtWeight.Text.Trim()))
+                        {
+                            AppraisalFunctionalArea area = new AppraisalFunctionalArea();
+
+                            area.KpiInfo = tbKpi.Text.Trim();
+                            decimal kWeight = 0; decimal.TryParse(txtWeight.Text.Trim(), out kWeight); area.KpiWeight = kWeight;
+                            decimal kWeightPer = 0; decimal.TryParse(txtWeightPer.Text.Trim(), out kWeightPer); area.KpiWeightPer = kWeightPer;
+                            decimal kTarget = 0; decimal.TryParse(txtTarget.Text.Trim(), out kTarget); area.Target = kTarget;
+                            decimal kTargetPer = 0; decimal.TryParse(txtTargetPer.Text.Trim(), out kTargetPer); area.TargetPer = kTargetPer;
+
+                            DateTime deadline = DateTime.Now;
+                            if (txtDeadLine != null && !string.IsNullOrEmpty(txtDeadLine.Text.Trim()))
+                            {
+                                DateTime.TryParse(txtDeadLine.Text.Trim(), out deadline);
+                            }
+                            area.Deadline = deadline;
+                            area.IsActive = chkisactive != null ? chkisactive.Checked : false;
+                            area.SupervisorMark = 0;
+                            area.MidYearStatus = " ";
+
+                            functional.Add(area);
+                        }
+                    }
+
+                    AppraisalMaster aMaster = new AppraisalMaster();
+                    aMaster.AppraisalMasterId = string.IsNullOrEmpty(id_mastetID.Value) ? 0 : Convert.ToInt32(id_mastetID.Value);
+                    aMaster.EmpInfoId = empId > 0 ? empId : (string.IsNullOrEmpty(id_Empid.Value) ? 0 : Convert.ToInt32(id_Empid.Value));
+                    aMaster.FinancialYearId = FinancialYearId;
+
+                    bool result = false;
+                    if (functional.Count > 0)
+                    {
+                        int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
+                        if (pk > 0)
+                        {
+                            result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
+                            result = SaveAppraisalSelfB(pk);
+                        }
+                    }
+                    else
+                    {
+                        result = false;
+                    }
+
+                    if (result == true)
+                    {
+                        ScriptManager.RegisterStartupScript(this, this.GetType(),
+                            "alert",
+                            "alert('Operation Successful...');window.location ='AppraisalSelfList.aspx';",
+                            true);
+                    }
+                    else
+                    {
+                        AlertMessageBoxShow("Operation Failed");
+                    }
                 }
             }
+        }
+        catch (Exception ex)
+        {
+            AlertMessageBoxShow("Error during save: " + ex.Message);
         }
     }
 
 
     private bool SaveAppraisalSelfB(int pk)
     {
-
         bool result = false;
-        List<AppraisalBehaveArea> aList = new List<AppraisalBehaveArea>();
-
-        for (int i = 0; i < gv_AppraisalPartB.Rows.Count; i++)
+        try
         {
-            RadioButtonList rbType = (RadioButtonList)gv_AppraisalPartB.Rows[i].FindControl("rbType");
-            
-            TextBox SkillInfo = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SkillInfo");
-            DropDownList ddlSkill = (DropDownList)gv_AppraisalPartB.Rows[i].FindControl("ddlSkill");
-            TextBox txtSupportingEmp = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SupportingEmp");
-            TextBox txtScore = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("Score");
-            DropDownList ddlWeight = (DropDownList)gv_AppraisalPartB.Rows[i].FindControl("ddlWeight");
+            List<AppraisalBehaveArea> aList = new List<AppraisalBehaveArea>();
 
+            for (int i = 0; i < gv_AppraisalPartB.Rows.Count; i++)
+            {
+                RadioButtonList rbType = (RadioButtonList)gv_AppraisalPartB.Rows[i].FindControl("rbType");
+                TextBox SkillInfo = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SkillInfo");
+                DropDownList ddlSkill = (DropDownList)gv_AppraisalPartB.Rows[i].FindControl("ddlSkill");
+                TextBox txtSupportingEmp = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SupportingEmp");
+                TextBox txtScore = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("Score");
+                DropDownList ddlWeight = (DropDownList)gv_AppraisalPartB.Rows[i].FindControl("ddlWeight");
 
-           
                 AppraisalBehaveArea area = new AppraisalBehaveArea();
                 area.AppraisalMasterId = pk;
 
-            if (rbType.SelectedValue == "Others")
-            {
-                area.SkillInfo = SkillInfo.Text.Trim().ToString();
-            }
-            else
-            {
-                area.SkillInfo = ddlSkill.SelectedValue.Trim().ToString();
-            }
+                string selectedRbType = (rbType != null && !string.IsNullOrEmpty(rbType.SelectedValue)) ? rbType.SelectedValue.Trim() : "";
 
+                if (selectedRbType == "Others")
+                {
+                    area.SkillInfo = SkillInfo != null ? SkillInfo.Text.Trim() : "";
+                }
+                else
+                {
+                    area.SkillInfo = (ddlSkill != null && !string.IsNullOrEmpty(ddlSkill.SelectedValue)) ? ddlSkill.SelectedValue.Trim() : "";
+                }
 
-            area.SkillType = rbType.SelectedValue.Trim().ToString();
-            area.SupportingEmp = txtSupportingEmp.Text.Trim().ToString();
+                area.SkillType = selectedRbType;
+                area.SupportingEmp = txtSupportingEmp != null ? txtSupportingEmp.Text.Trim() : "";
 
-                area.Score = Convert.ToDecimal(string.IsNullOrEmpty(txtScore.Text.Trim()) ? "0" : txtScore.Text.Trim());
+                decimal scoreVal = 0;
+                if (txtScore != null && !string.IsNullOrEmpty(txtScore.Text.Trim()))
+                {
+                    decimal.TryParse(txtScore.Text.Trim(), out scoreVal);
+                }
+                area.Score = scoreVal;
 
-                area.SetScore = Convert.ToDecimal(ddlWeight.SelectedValue);
+                decimal setScoreVal = 0;
+                if (ddlWeight != null && !string.IsNullOrEmpty(ddlWeight.SelectedValue))
+                {
+                    decimal.TryParse(ddlWeight.SelectedValue, out setScoreVal);
+                }
+                area.SetScore = setScoreVal;
+
                 aList.Add(area);
-
-            
-
-
+            }
+            if (aList.Count > 0)
+            {
+                result = _appraisalPartBdal.SaveAppraisalSelfPartBSkillType(aList);
+            }
         }
-        if (aList.Count > 0)
+        catch (Exception ex)
         {
-            result = _appraisalPartBdal.SaveAppraisalSelfPartBSkillType(aList);
+            result = false;
         }
         return result;
     }
@@ -1427,19 +1461,24 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
         {
             isVAlid = false;
             aShowMessage.ShowMessageBox("Kpi Info Required ", this);
-           
         }
         if (gv_AppraisalPartB.Rows.Count <= 0)
         {
             isVAlid = false;
             aShowMessage.ShowMessageBox("Behaviral Info Required ", this);
-           
         }
 
-        if (id_Empid.Value == "")
+        if (string.IsNullOrEmpty(id_Empid.Value))
         {
-            isVAlid = false;
-            aShowMessage.ShowMessageBox("Select Employee ", this);
+            if (!string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
+            {
+                id_Empid.Value = Request.QueryString["EmpInfoId"];
+            }
+            else
+            {
+                isVAlid = false;
+                aShowMessage.ShowMessageBox("Select Employee ", this);
+            }
         }
 
         if (ddlFinancialYear.SelectedValue == "")
@@ -1472,36 +1511,23 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
 
             if (txtTarget.Text == "")
             {
-                 isVAlid = false;
+                isVAlid = false;
                 aShowMessage.ShowMessageBox("Kpi Target Required ", this);
                 break;
             }
             if (txtWeight.Text == "")
             {
-                 isVAlid = false;
+                isVAlid = false;
                 aShowMessage.ShowMessageBox("Kpi Weight Required ", this);
                 break;
             }
 
-            //if (txtMark.Text == "")
-            //{
-            //    isVAlid = false;
-            //    aShowMessage.ShowMessageBox("Kpi Mark Required ", this);
-            //    break;
-            //}
             if (txtDeadLine.Text == "")
             {
                 isVAlid = false;
                 aShowMessage.ShowMessageBox("Deadline Required ", this);
                 break;
             }
-
-            //if (txtMidStatus.Text == "")
-            //{
-            //    isVAlid = false;
-            //    aShowMessage.ShowMessageBox("Mid Year Status Required ", this);
-            //    break;
-            //}
         }
         for (int i = 0; i < gv_AppraisalPartB.Rows.Count; i++)
         {
@@ -1511,9 +1537,9 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
 
             TextBox SkillInfo = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SkillInfo");
 
-            if (rbType.SelectedValue == "Others")
+            if (rbType != null && rbType.SelectedValue == "Others")
             {
-                if (SkillInfo.Text == "")
+                if (SkillInfo != null && SkillInfo.Text == "")
                 {
                     isVAlid = false;
                     aShowMessage.ShowMessageBox("Behaviral Info Required ", this);
@@ -1523,7 +1549,7 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
             }
             else
             {
-                if (ddlSkill.SelectedValue == "")
+                if (ddlSkill != null && ddlSkill.SelectedValue == "")
                 {
                     isVAlid = false;
                     aShowMessage.ShowMessageBox("Behaviral Info Required ", this);
@@ -1531,12 +1557,10 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     break;
                 }
             }
-
         }
 
-        Label tst = (Label)gv_AppraisalFunc.FooterRow.FindControl("lblTotalWeight");
-
-        decimal weightTotal = tst.Text == "" ? 0 : Convert.ToDecimal(tst.Text.ToString());
+        Label tst = gv_AppraisalFunc.FooterRow != null ? (Label)gv_AppraisalFunc.FooterRow.FindControl("lblTotalWeight") : null;
+        decimal weightTotal = (tst != null && !string.IsNullOrEmpty(tst.Text)) ? Convert.ToDecimal(tst.Text) : 0;
         if (weightTotal > 75)
         {
             aShowMessage.ShowMessageBox("Total Weight Can Not be Bigger than 75 In Part A ", this);
@@ -1548,9 +1572,8 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
             isVAlid = false;
         }
 
-        Label tst2 = (Label)gv_AppraisalPartB.FooterRow.FindControl("lblTotalScore");
-
-        decimal weightTotal2 = tst.Text == "" ? 0 : Convert.ToDecimal(tst2.Text.ToString());
+        Label tst2 = gv_AppraisalPartB.FooterRow != null ? (Label)gv_AppraisalPartB.FooterRow.FindControl("lblTotalScore") : null;
+        decimal weightTotal2 = (tst2 != null && !string.IsNullOrEmpty(tst2.Text)) ? Convert.ToDecimal(tst2.Text) : 0;
         if (weightTotal2 > 25)
         {
             aShowMessage.ShowMessageBox("Total Score Can Not be Bigger than 25 In Part B ", this);
@@ -1563,27 +1586,16 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
             isVAlid = false;
         }
 
-
         for (int i = 0; i < gv_AppraisalPartB.Rows.Count; i++)
         {
-
-
-
-            DropDownList ddlWeight = (DropDownList) gv_AppraisalPartB.Rows[i].FindControl("ddlWeight");
-
-
-
-
-            if (ddlWeight.SelectedValue == "")
+            DropDownList ddlWeight = (DropDownList)gv_AppraisalPartB.Rows[i].FindControl("ddlWeight");
+            if (ddlWeight != null && ddlWeight.SelectedValue == "")
             {
-
                 aShowMessage.ShowMessageBox("Expected Number Can not be Empty!!! ", this);
                 ddlWeight.Focus();
                 isVAlid = false;
             }
-
         }
-
 
         return isVAlid;
     }
@@ -1663,26 +1675,35 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
 
     protected void editButton_OnClick(object sender, EventArgs e)
     {
-
-        if (Validation() == true)
+        try
         {
-
-            //int empId = int.Parse(Request.QueryString["EmpInfoId"]);
-
-            //int FinancialYearId = int.Parse(Request.QueryString["financialYearId"]);
-
-
-            //DataTable dtEmp = _appPartA.CheckAlreadyExist(Convert.ToInt32(empId), FinancialYearId,
-            //    Convert.ToInt32(HFCompanyId.Value));
-            //if (dtEmp.Rows.Count > 0)
-            //{
-            //    aShowMessage.ShowMessageBox("Already Exist !!!", this);
-
-            //}
-            //else
+            if (Session["UserId"] == null || Session["EmpInfoId"] == null)
             {
+                AlertMessageBoxShow("Session Expired. Please login again.");
+                return;
+            }
 
+            if (Validation() == true)
+            {
+                int empId = 0;
+                if (!string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
+                {
+                    int.TryParse(Request.QueryString["EmpInfoId"], out empId);
+                }
+                if (empId == 0 && !string.IsNullOrEmpty(id_Empid.Value))
+                {
+                    int.TryParse(id_Empid.Value, out empId);
+                }
 
+                int FinancialYearId = 0;
+                if (!string.IsNullOrEmpty(Request.QueryString["financialYearId"]))
+                {
+                    int.TryParse(Request.QueryString["financialYearId"], out FinancialYearId);
+                }
+                if (FinancialYearId == 0 && ddlFinancialYear.SelectedValue != "")
+                {
+                    int.TryParse(ddlFinancialYear.SelectedValue, out FinancialYearId);
+                }
 
                 List<AppraisalFunctionalArea> functional = new List<AppraisalFunctionalArea>();
 
@@ -1698,32 +1719,36 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     CheckBox chkisactive = (CheckBox)gv_AppraisalFunc.Rows[i].FindControl("isActiveCheckBox");
                     TextBox txtMark = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtMark");
 
-                    if (tbKpi.Text != "" && txtTarget.Text != "" && txtWeight.Text != "")
+                    if (tbKpi != null && !string.IsNullOrEmpty(tbKpi.Text.Trim()) &&
+                        txtTarget != null && !string.IsNullOrEmpty(txtTarget.Text.Trim()) &&
+                        txtWeight != null && !string.IsNullOrEmpty(txtWeight.Text.Trim()))
                     {
                         AppraisalFunctionalArea area = new AppraisalFunctionalArea();
 
-                        area.KpiInfo = tbKpi.Text.Trim().ToString();
-                        area.KpiWeight = Convert.ToDecimal(txtWeight.Text.Trim().ToString());
-                        area.KpiWeightPer = Convert.ToDecimal(txtWeightPer.Text.Trim().ToString());
-                        area.Target = Convert.ToDecimal(txtTarget.Text.Trim().ToString());
-                        area.TargetPer = Convert.ToDecimal(txtTargetPer.Text.Trim().ToString());
-                        area.Deadline = Convert.ToDateTime(txtDeadLine.Text.Trim().ToString());
-                        area.IsActive = chkisactive.Checked;
+                        area.KpiInfo = tbKpi.Text.Trim();
+                        decimal kWeight = 0; decimal.TryParse(txtWeight.Text.Trim(), out kWeight); area.KpiWeight = kWeight;
+                        decimal kWeightPer = 0; decimal.TryParse(txtWeightPer.Text.Trim(), out kWeightPer); area.KpiWeightPer = kWeightPer;
+                        decimal kTarget = 0; decimal.TryParse(txtTarget.Text.Trim(), out kTarget); area.Target = kTarget;
+                        decimal kTargetPer = 0; decimal.TryParse(txtTargetPer.Text.Trim(), out kTargetPer); area.TargetPer = kTargetPer;
+
+                        DateTime deadline = DateTime.Now;
+                        if (txtDeadLine != null && !string.IsNullOrEmpty(txtDeadLine.Text.Trim()))
+                        {
+                            DateTime.TryParse(txtDeadLine.Text.Trim(), out deadline);
+                        }
+                        area.Deadline = deadline;
+                        area.IsActive = chkisactive != null ? chkisactive.Checked : false;
                         area.SupervisorMark = 0;
                         area.MidYearStatus = " ";
 
                         functional.Add(area);
                     }
-
                 }
 
-
                 AppraisalMaster aMaster = new AppraisalMaster();
-
-                aMaster.AppraisalMasterId = id_mastetID.Value == "" ? 0 : Convert.ToInt32(id_mastetID.Value);
-                aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
-                aMaster.FinancialYearId = int.Parse(Request.QueryString["financialYearId"]);
-
+                aMaster.AppraisalMasterId = string.IsNullOrEmpty(id_mastetID.Value) ? 0 : Convert.ToInt32(id_mastetID.Value);
+                aMaster.EmpInfoId = empId > 0 ? empId : (string.IsNullOrEmpty(id_Empid.Value) ? 0 : Convert.ToInt32(id_Empid.Value));
+                aMaster.FinancialYearId = FinancialYearId;
 
                 bool result = false;
                 if (functional.Count > 0)
@@ -1731,13 +1756,6 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
                     if (pk > 0)
                     {
- 
-
-
-
-
-
-
                         result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
                         result = SaveAppraisalSelfB(pk);
                     }
@@ -1759,6 +1777,10 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     AlertMessageBoxShow("Operation Failed");
                 }
             }
+        }
+        catch (Exception ex)
+        {
+            AlertMessageBoxShow("Error during update: " + ex.Message);
         }
     }
 
@@ -1905,6 +1927,17 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
     {
         try
         {
+            if (Session["UserId"] == null || Session["EmpInfoId"] == null)
+            {
+                AlertMessageBoxShow("Session Expired. Please login again.");
+                return;
+            }
+
+            if (string.IsNullOrEmpty(id_Empid.Value) && !string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
+            {
+                id_Empid.Value = Request.QueryString["EmpInfoId"];
+            }
+
             if (Validation() == true)
             {
 
@@ -1941,18 +1974,10 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     aDataTable.Columns.Add("EmpInfoId");
                     aDataTable.Columns.Add("EmpName");
                     aDataTable.Columns.Add("EmpMasterCode");
-                    //DataRow dataRow = null;
-                    //dataRow = aDataTable.NewRow();
-                    //dataRow["EmpInfoId"] = "0";
-                    //dataRow["EmpName"] = "Please Select an Employee.....";
-                    //dataRow["EmpMasterCode"] = "";
-                    //aDataTable.Rows.Add(dataRow);
                     appDal.ReportingEmpData(id_Empid.Value, aDataTable);
 
 
                     dtSuppervisorSubmit = aDataTable;
-
-
 
                     for (int i = 0; i < dtSuppervisorSubmit.Rows.Count; i++)
                     {
@@ -1963,19 +1988,15 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                             FinalApproveCount = FinalApproveCount + 1;
                         }
                     }
-
-
                 }
+
                 if (FinalApproveCount == 1 && CheckFinalApprovalNew.Rows.Count > 0)
                 {
                     SubmitStatus = true;
-
                 }
 
                 if (SubmitStatus)
                 {
-
-
                     List<AppraisalFunctionalArea> functional = new List<AppraisalFunctionalArea>();
 
                     for (int i = 0; i < gv_AppraisalFunc.Rows.Count; i++)
@@ -1990,25 +2011,31 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                         CheckBox chkisactive = (CheckBox)gv_AppraisalFunc.Rows[i].FindControl("isActiveCheckBox");
                         TextBox txtMark = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtMark");
 
-                        if (tbKpi.Text != "" && txtTarget.Text != "" && txtWeight.Text != "")
+                        if (tbKpi != null && !string.IsNullOrEmpty(tbKpi.Text.Trim()) &&
+                            txtTarget != null && !string.IsNullOrEmpty(txtTarget.Text.Trim()) &&
+                            txtWeight != null && !string.IsNullOrEmpty(txtWeight.Text.Trim()))
                         {
                             AppraisalFunctionalArea area = new AppraisalFunctionalArea();
 
-                            area.KpiInfo = tbKpi.Text.Trim().ToString();
-                            area.KpiWeight = Convert.ToDecimal(txtWeight.Text.Trim().ToString());
-                            area.KpiWeightPer = Convert.ToDecimal(txtWeightPer.Text.Trim().ToString());
-                            area.Target = Convert.ToDecimal(txtTarget.Text.Trim().ToString());
-                            area.TargetPer = Convert.ToDecimal(txtTargetPer.Text.Trim().ToString());
-                            area.Deadline = Convert.ToDateTime(txtDeadLine.Text.Trim().ToString());
-                            area.IsActive = chkisactive.Checked;
+                            area.KpiInfo = tbKpi.Text.Trim();
+                            decimal kWeight = 0; decimal.TryParse(txtWeight.Text.Trim(), out kWeight); area.KpiWeight = kWeight;
+                            decimal kWeightPer = 0; decimal.TryParse(txtWeightPer.Text.Trim(), out kWeightPer); area.KpiWeightPer = kWeightPer;
+                            decimal kTarget = 0; decimal.TryParse(txtTarget.Text.Trim(), out kTarget); area.Target = kTarget;
+                            decimal kTargetPer = 0; decimal.TryParse(txtTargetPer.Text.Trim(), out kTargetPer); area.TargetPer = kTargetPer;
+
+                            DateTime deadline = DateTime.Now;
+                            if (txtDeadLine != null && !string.IsNullOrEmpty(txtDeadLine.Text.Trim()))
+                            {
+                                DateTime.TryParse(txtDeadLine.Text.Trim(), out deadline);
+                            }
+                            area.Deadline = deadline;
+                            area.IsActive = chkisactive != null ? chkisactive.Checked : false;
                             area.SupervisorMark = 0;
                             area.MidYearStatus = " ";
 
                             functional.Add(area);
                         }
-
                     }
-
 
                     AppraisalMaster aMaster = new AppraisalMaster();
 
@@ -2016,35 +2043,26 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
                     aMaster.FinancialYearId = int.Parse(Request.QueryString["financialYearId"]);
 
-
-
-
                     DataTable dtempdata = _appPartA.GetEmpInfo(" WHERE EmpInfoId='" + Session["EmpInfoId"].ToString() + "'");
-
 
                     int repId = 0;
 
                     try
                     {
-                        repId =
-                            (int)dtempdata.Rows[0]["ReportingEmpId"];
+                        repId = (int)dtempdata.Rows[0]["ReportingEmpId"];
                     }
                     catch (Exception)
                     {
-
                         //throw;
                     }
 
                     DataTable CheckFinalApproval =
                         _appPartA.CheckFinalApprovalConditionNotSuppervisor(Session["EmpInfoId"].ToString());
 
-
                     bool result = false;
 
                     if (CheckFinalApproval.Rows.Count > 0)
                     {
-
-
                         if (CheckFinalApproval.Rows[0]["IsAllEmployee"].ToString() == "True")
                         {
                             if (functional.Count > 0)
@@ -2052,7 +2070,6 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                                 int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
                                 if (pk > 0)
                                 {
-
                                     AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO();
 
                                     appLogDao.ActionStatus = "Drafted";
@@ -2064,15 +2081,10 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                                     appLogDao.Comments = txt_Comments.Text;
                                     appLogDao.CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString());
 
-
-
-
                                     int idd = _appPartA.SaveEmpAppLog(appLogDao);
 
-
                                     AppraisalSelfAppLogDAO aMastera = new AppraisalSelfAppLogDAO();
-                                    aMastera.AppraisalSelfMasterId
-                                        = Convert.ToInt32(pk);
+                                    aMastera.AppraisalSelfMasterId = Convert.ToInt32(pk);
                                     aMastera.ActionStatus = "Verified";
                                     bool status = _appPartA.UpdateContractural(aMastera);
                                     AppraisalSelfAppLogDAO appLogDao1 = new AppraisalSelfAppLogDAO()
@@ -2085,7 +2097,6 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                                         AppraisalSelfMasterId = Convert.ToInt32(pk),
                                         Comments = txt_Comments.Text,
                                         CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-
                                     };
                                     int id = _appPartA.SaveEmpAppLog(appLogDao1);
 
@@ -2093,7 +2104,6 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
 An Employee's KPI is waiting for your approval. <br/><br/>
 please login for the details from the below link.<br/>    http://182.160.103.234:8088/
  <br/> Thank You.");
-
 
                                     result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
                                     result = SaveAppraisalSelfB(pk);
@@ -2104,8 +2114,6 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                                 result = false;
                             }
                         }
-
-
                         else if (repId > 0)
                         {
                             if (functional.Count > 0)
@@ -2113,7 +2121,6 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                                 int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
                                 if (pk > 0)
                                 {
-
                                     AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO();
 
                                     appLogDao.ActionStatus = "Drafted";
@@ -2125,15 +2132,10 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                                     appLogDao.Comments = txt_Comments.Text;
                                     appLogDao.CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString());
 
-
-
-
                                     int idd = _appPartA.SaveEmpAppLog(appLogDao);
 
-
                                     AppraisalSelfAppLogDAO aMastera = new AppraisalSelfAppLogDAO();
-                                    aMastera.AppraisalSelfMasterId
-                                        = Convert.ToInt32(pk);
+                                    aMastera.AppraisalSelfMasterId = Convert.ToInt32(pk);
                                     aMastera.ActionStatus = "Verified";
                                     bool status = _appPartA.UpdateContractural(aMastera);
                                     AppraisalSelfAppLogDAO appLogDao1 = new AppraisalSelfAppLogDAO()
@@ -2146,7 +2148,6 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                                         AppraisalSelfMasterId = Convert.ToInt32(pk),
                                         Comments = txt_Comments.Text,
                                         CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-
                                     };
                                     int id = _appPartA.SaveEmpAppLog(appLogDao1);
 
@@ -2154,7 +2155,6 @@ please login for the details from the below link.<br/>    http://182.160.103.234
 An Employee's KPI is waiting for your approval. <br/><br/>
 please login for the details from the below link.<br/>    http://182.160.103.234:8088/
  <br/> Thank You.");
-
 
                                     result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
                                     result = SaveAppraisalSelfB(pk);
@@ -2169,15 +2169,11 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                         {
                             AlertMessageBoxShow("Your Reporting Employee is not set yet!!!");
                         }
-
                     }
-
                     else
                     {
                         AlertMessageBoxShow("final approval has not been set yet!!!");
                     }
-
-
 
                     if (result == true)
                     {
@@ -2193,15 +2189,13 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                 }
                 else
                 {
-                    AlertMessageBoxShow("Your Suppervisor or Final Approver  has not been  set yet. Please contact with HR Department !!!");
-
+                    AlertMessageBoxShow("Your Suppervisor or Final Approver has not been set yet. Please contact with HR Department !!!");
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            AlertMessageBoxShow("Operation Failed");
-         //   throw;
+            AlertMessageBoxShow("Operation Failed: " + ex.Message);
         }
     }
     public static bool SenMailForApprved(int forEmpID, string mSubject, string mBody)

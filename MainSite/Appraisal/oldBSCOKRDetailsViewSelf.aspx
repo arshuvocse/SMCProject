@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="oldBSCOKRDetailsViewSelf.aspx.cs" Inherits="Appraisal_oldBSCOKRDetailsViewSelf" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="oldBSCOKRDetailsViewSelf.aspx.cs" Inherits="Appraisal_oldBSCOKRDetailsViewSelf" %>
 
 <%@ Register TagPrefix="cc1" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
 <%@ Register TagPrefix="asp" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
@@ -1426,24 +1426,24 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
            return date.toLocaleDateString('en-US', options).replace(',', '').replace(/\s+/g, '-');
        }
 
-       function KPIFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-               data: JSON.stringify({}),
-               contentType: "application/json; charset=utf-8",
-               dataType: "json",
-               success: function (response) {
-                   var data = response.d;
-                   var tbody = $("#gv_AppraisalFunc");
-                   if (Array.isArray(data)) {
-                       data.forEach(function (item, index) {
-                           tbody.empty(); // Clear the table body
-                       })
-                   }
-                   var _t = 0;
-                   var serialNumber = 1; // Initialize serial number counter
-                   if (Array.isArray(data)) {
+        function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                success: function (response) {
+                    var data = response.d;
+                    var tbody = $("#gv_AppraisalFunc");
+                    if (Array.isArray(data)) {
+                        tbody.empty(); // Clear the table body
+                    }
+                    var _t = 0;
+                    var serialNumber = 1; // Initialize serial number counter
+                    if (Array.isArray(data)) {
                        data.forEach(function (item, index) {
                            var isMatched = false;
                            _t = _t + (item.KpiWeight ? parseFloat(item.KpiWeight) : 0);

@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="BSCOKRDetailsView.aspx.cs" Inherits="Appraisal_BSCOKRDetailsView" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="BSCOKRDetailsView.aspx.cs" Inherits="Appraisal_BSCOKRDetailsView" %>
 
 <%@ Register TagPrefix="cc1" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
 <%@ Register TagPrefix="asp" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
@@ -881,24 +881,19 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
    <script>
        var MValueEdit;
+
+       function getQueryParam(param) {
+           const urlParams = new URLSearchParams(window.location.search);
+           return urlParams.get(param);
+       }
+       function getQueryStringParameter(name) {
+           const urlParams = new URLSearchParams(window.location.search);
+           return urlParams.get(name) || '';
+       }
+
        $(document).ready(function () {
 
-           
-
-
-           // Function to add a row to the table
-
-
-           // Function to create rows with unique IDs
-
-
            createRows(5);
-
-
-           function getQueryParam(param) {
-               const urlParams = new URLSearchParams(window.location.search);
-               return urlParams.get(param);
-           }
 
            // Get the value of 'M' from the URL
            const MValue = getQueryParam('M');
@@ -912,7 +907,7 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
            dimensionHeader.innerHTML = (MValue === "OKR" ? "OKR Dimension" : "BSC Dimension") + redAsterisk;
            lblHead.innerHTML = (MValue === "OKR" ? "OKR Information" : "BSC Information");
-           $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+           $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
 
            // Call this function on relevant events, such as when a row is added, removed, or modified
@@ -1124,7 +1119,7 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
                $('#gv_AppraisalFunc').append(newRow);
                updateSerialNumbers();
                const redAsterisk = '<span style="color: red;">*</span>';
-               $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+               $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
            });
 
@@ -1236,9 +1231,9 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
                $(`#ddlSkill_${id}`).show();
 
                // Make AJAX call to fetch data based on the selected value
-               $.ajax({
-                   type: "POST",
-                   url: "BSCOKRSelfKPI.aspx/GetKPIBehaviourNames", // Replace with your actual page name
+                $.ajax({
+                    type: "POST",
+                    url: "BSCOKRDetailsView.aspx/GetKPIBehaviourNames", // Replace with your actual page name
                    data: JSON.stringify({ type: selectedValue }),
                    contentType: "application/json; charset=utf-8",
                    dataType: "json",
@@ -1490,9 +1485,9 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
                //console.log("Sending request data:", JSON.stringify(requestData, null, 2));
                var Comments = document.getElementById('txt_Comments').value;
-               $.ajax({
-                   type: "POST",
-                   url: "BSCOKRSelfKPI.aspx/SaveData",
+                $.ajax({
+                    type: "POST",
+                    url: "BSCOKRDetailsView.aspx/SaveData",
                    data: JSON.stringify({ FuncData: funcRowsData, PartBData: partBRowsData, actionType: actionType, Comments: Comments }),
                    contentType: "application/json; charset=utf-8",
                    dataType: "json",
@@ -1518,15 +1513,16 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
 
 
-       function EmployeeInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetEmpinfo",
-               data: JSON.stringify({}),
-               contentType: "application/json; charset=utf-8",
-               dataType: "json",
-               success: function (response) {
-                   var data = response.d;
+        function EmployeeInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetEmpinfo",
+                data: JSON.stringify({ empInfoId: empInfoId }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                success: function (response) {
+                    var data = response.d;
 
                    // Populate the labels with the data
                    $('#lblEmpId').text(data.EmpMasterCode);
@@ -1567,21 +1563,21 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
            return date.toLocaleDateString('en-US', options).replace(',', '').replace(/\s+/g, '-');
        }
 
-       function KPIFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-               data: JSON.stringify({}),
-               contentType: "application/json; charset=utf-8",
-               dataType: "json",
-               success: function (response) {
-                   var data = response.d;
-                   var tbody = $("#gv_AppraisalFunc");
-                   if (Array.isArray(data)) {
-                       data.forEach(function (item, index) {
-                           tbody.empty(); // Clear the table body
-                       })
-                   }
+        function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetFuncDataList",
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                success: function (response) {
+                    var data = response.d;
+                    var tbody = $("#gv_AppraisalFunc");
+                    if (Array.isArray(data)) {
+                        tbody.empty(); // Clear the table body ONCE
+                    }
                    var _t = 0;
                    var serialNumber = 1; // Initialize serial number counter
                    if (Array.isArray(data)) {
@@ -1610,7 +1606,7 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
                                        nestedTableBody.append(newNestedRow);
                                        $(this).find('.nested-table').show();  // Ensure the nested table is shown
                                        isMatched = true;
-                                       return false; // Exit the .each loop once a match is found
+                                       return false; // Exit the .each() loop once a match is found
                                    }
                                }
                            });
@@ -1687,13 +1683,16 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
        function loadAppraisalData() {
            console.log("loadAppraisalData function called");  // For debugging
+           var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+           var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
            $.ajax({
                type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetAppraisalFinalStatus",
+               url: "BSCOKRDetailsView.aspx/GetAppraisalFinalStatus",
+               data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
-                        
+
                    var data = response.d;
                    if (data) {
                        var selectedValue;
@@ -1752,9 +1751,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
 
        function fetchAppraisalTrainingList() {
+           var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+           var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
            $.ajax({
                type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetAppraisalTrainingList",
+               url: "BSCOKRDetailsView.aspx/GetAppraisalTrainingList",
+               data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -1792,10 +1794,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
        }
     
        function AppraisalFuncInfo() {
+           var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+           var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
            $.ajax({
                type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetAppraisalFuncDataList",
-               data: JSON.stringify({}),
+               url: "BSCOKRDetailsView.aspx/GetAppraisalFuncDataList",
+               data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -1905,10 +1909,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
            });
        }
       function AppraisalFuncInfoMid() {
+           var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+           var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
            $.ajax({
                type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetMidAppraisalFuncDataList",
-               data: JSON.stringify({}),
+               url: "BSCOKRDetailsView.aspx/GetMidAppraisalFuncDataList",
+               data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -2069,7 +2075,7 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
        function handleSkillTypeChange(skillType, index, skillInfo) {
            $.ajax({
                type: "POST",
-               url: "BSCOKRSelfKPI.aspx/GetKPIBehaviourNames", // Replace with your actual page name
+               url: "BSCOKRDetailsView.aspx/GetKPIBehaviourNames", // Replace with your actual page name
                data: JSON.stringify({ type: skillType }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
@@ -2211,10 +2217,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
        // Function to fetch and populate data
        function PartBFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetPartBDataList", // Update this URL to your actual web service
-               data: JSON.stringify({}),
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetPartBDataList", // Update this URL to your actual web service
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -2249,10 +2257,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
            });
        }
        function AppPartBFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetAppPartBDataList", // Update this URL to your actual web service
-               data: JSON.stringify({}),
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetAppPartBDataList", // Update this URL to your actual web service
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -2304,10 +2314,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
        }
 
      function MidAppPartBFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetMidAppPartBDataList", // Update this URL to your actual web service
-               data: JSON.stringify({}),
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetMidAppPartBDataList", // Update this URL to your actual web service
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -2359,12 +2371,16 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
        }
 
 
-       function loadAppraisalScores() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetAppraisalScores",
-                 contentType: "application/json; charset=utf-8",
-               dataType: "json",
+         function loadAppraisalScores() {
+             console.log("loadAppraisalScores function called");  // For debugging
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetAppraisalFinalStatus",
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
                success: function (response) {
                    if (response.d.success) {
                        // Update UI elements with returned values using ClientID
@@ -2384,10 +2400,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
        }
 
        function fetchApprovalData() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetApprovalDataList", // Update this URL to your actual web service
-               data: JSON.stringify({}),
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/GetApprovalDataList", // Update this URL to your actual web service
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -2429,9 +2447,9 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
 
        function fetchRadioOptions() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/RadioTextValue", // This points to the WebMethod in the code-behind
+            $.ajax({
+                type: "POST",
+                url: "BSCOKRDetailsView.aspx/RadioTextValue", // This points to the WebMethod in the code-behind
                data: '{}', // No parameters needed
                contentType: "application/json; charset=utf-8",
                dataType: "json",
@@ -2593,8 +2611,8 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
                approvalStatus: approvalStatusValue
            };
 
-           // Perform the AJAX call
-           fetch('BSCSelfFunctionalApproval.aspx/SaveInfo', {
+            // Perform the AJAX call
+            fetch('BSCOKRDetailsView.aspx/SaveInfo', {
                method: 'POST',
                headers: {
                    'Content-Type': 'application/json',

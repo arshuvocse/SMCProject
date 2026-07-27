@@ -1,4 +1,4 @@
-﻿using DAL.Appraisal;
+using DAL.Appraisal;
 using DAL.UserPermissions_DAL;
 using DAO.HRIS_DAO;
 using DAO.HRIS_DAO_EF;
@@ -85,32 +85,8 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
 
     public void ButtonVisible()
     {
-        if (Session["Status"] != null)
+        if (Session["Status"] != null || !string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
         {
-
-
-            if (Session["Status"].ToString() == "Add")
-            {
-                //btn_Save.Visible = true;
-                //submitVerifyButton.Visible = true;
-            }
-            else if (Session["Status"].ToString() == "Edit")
-            {
-                //editButton.Visible = false;
-                //submitVerifyButton.Visible = true;
-            }
-            else if (Session["Status"].ToString() == "View")
-            {
-                //editButton.Visible = false;
-                //submitButton.Visible = false;
-                //btn_Save.Visible = false;
-                //orBTN.Visible = false;
-            }
-
-            //else if (Session["Status"].ToString() == "Delete")
-            //{
-            //    delButton.Visible = true;
-            //}
             Session["Status"] = null;
         }
         else
@@ -182,14 +158,15 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
     
     [WebMethod]
     [ScriptMethod(ResponseFormat = ResponseFormat.Json)]
-    public static object SaveData(List<FuncData> FuncData, List<PartBData> PartBData, string actionType, string Comments, string Frm)
+    public static object SaveData(List<FuncData> FuncData, List<PartBData> PartBData, string actionType, string Comments, string Frm, int empInfoId = 0, int financialYearId = 0)
     {
 
-        if (HttpContext.Current.Session["EmpInfoId"].ToString() != HttpContext.Current.Session["O_ApproverEmpInfoId"].ToString())
+        if (HttpContext.Current.Session["EmpInfoId"] != null && HttpContext.Current.Session["O_ApproverEmpInfoId"] != null)
         {
-
-            HttpContext.Current.Response.Redirect("../Default.aspx");
-
+            if (HttpContext.Current.Session["EmpInfoId"].ToString() != HttpContext.Current.Session["O_ApproverEmpInfoId"].ToString())
+            {
+                return new { Result = false, Message = "Session invalid or expired." };
+            }
         }
         HttpContext.Current.Session["O_ApproverEmpInfoId"] = null;
         bool _Result = false;
@@ -199,9 +176,12 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
         SupervisorMenuAppDAL appDal = new SupervisorMenuAppDAL();
         BASAppraisalMaster aMaster = new BASAppraisalMaster();
 
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
         string mid = "0";
 
-        DataTable dtaaMas = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        DataTable dtaaMas = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
 
         if (dtaaMas.Rows.Count > 0)
         {
@@ -212,17 +192,17 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
         if (actionType== "Draft")
         {
             aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(mid.ToString());
-            aMaster.EmpInfoId = Convert.ToInt32(Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()));
+            aMaster.EmpInfoId = targetEmpId;
 
-            aMaster.FinancialYearId = Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString());
+            aMaster.FinancialYearId = targetFinYearId;
             int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, FuncData, PartBData, Frm, HttpContext.Current.Session["UserId"].ToString());
             if (pk > 0)
             {
                 _Result = true;
                 _msg = "Data drafted successfully!";
             }
-            }
-            else
+        }
+        else
         {
          
             try
@@ -233,10 +213,10 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                 DataTable dtFinalApprovalSubmit = new DataTable();
                 DataTable dtSuppervisorSubmit = new DataTable();
                 int FinalApproveCount = 0;
-                DataTable CheckFinalApprovalNew = _appPartA.CheckFinalApprovalConditionNotSuppervisor(HttpContext.Current.Session["EmpInfoId"].ToString());
+                DataTable CheckFinalApprovalNew = _appPartA.CheckFinalApprovalConditionNotSuppervisor(targetEmpId.ToString());
 
 
-                DataTable dtempdataSup = _appDashboard.GetEmpInfo(" WHERE ReportingEmpId is not null and  EmpInfoId='" + HttpContext.Current.Session["EmpInfoId"].ToString() + "'");
+                DataTable dtempdataSup = _appDashboard.GetEmpInfo(" WHERE ReportingEmpId is not null and  EmpInfoId='" + targetEmpId.ToString() + "'");
 
                 String ddd = "";
                 try
@@ -268,7 +248,7 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                     //dataRow["EmpName"] = "Please Select an Employee.....";
                     //dataRow["EmpMasterCode"] = "";
                     //aDataTable.Rows.Add(dataRow);
-                    appDal.ReportingEmpData(HttpContext.Current.Session["EmpInfoId"].ToString(), aDataTable);
+                    appDal.ReportingEmpData(targetEmpId.ToString(), aDataTable);
 
 
                     dtSuppervisorSubmit = aDataTable;
@@ -277,7 +257,7 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
 
                     for (int i = 0; i < dtSuppervisorSubmit.Rows.Count; i++)
                     {
-                        dtFinalApprovalSubmit = _appPartA.GetFinalApproveByEmpId(HttpContext.Current.Session["EmpInfoId"].ToString(), dtSuppervisorSubmit.Rows[i]["EmpInfoId"].ToString());
+                        dtFinalApprovalSubmit = _appPartA.GetFinalApproveByEmpId(targetEmpId.ToString(), dtSuppervisorSubmit.Rows[i]["EmpInfoId"].ToString());
 
                         if (dtFinalApprovalSubmit.Rows.Count > 0)
                         {
@@ -300,7 +280,7 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
 
 
 
-                    DataTable dtempdata = _appPartA.GetEmpInfo(" WHERE EmpInfoId='" + HttpContext.Current.Session["EmpInfoId"].ToString() + "'");
+                    DataTable dtempdata = _appPartA.GetEmpInfo(" WHERE EmpInfoId='" + targetEmpId.ToString() + "'");
 
 
                     int repId = 0;
@@ -317,7 +297,7 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                     }
 
                     DataTable CheckFinalApproval =
-                        _appPartA.CheckFinalApprovalConditionNotSuppervisor(HttpContext.Current.Session["EmpInfoId"].ToString());
+                        _appPartA.CheckFinalApprovalConditionNotSuppervisor(targetEmpId.ToString());
 
 
                     bool result = false;
@@ -329,9 +309,9 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                         if (CheckFinalApproval.Rows[0]["IsAllEmployee"].ToString() == "True")
                         {
                             aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(mid.ToString());
-                            aMaster.EmpInfoId = Convert.ToInt32(Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()));
+                            aMaster.EmpInfoId = targetEmpId;
 
-                            aMaster.FinancialYearId = Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString());
+                            aMaster.FinancialYearId = targetFinYearId;
                             int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, FuncData, PartBData,  Frm, HttpContext.Current.Session["UserId"].ToString());
                             if (pk > 0)
                             {
@@ -345,10 +325,10 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                                     appLogDao.ApproveDate = DateTime.Now;
                                     appLogDao.ApproveBy = HttpContext.Current.Session["UserId"].ToString();
                                     appLogDao.PreEmpInfoId = Convert.ToInt32(0);
-                                    appLogDao.ForEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString());
+                                    appLogDao.ForEmpInfoId = targetEmpId;
                                     appLogDao.BSCAppraisalSelfMasterId = Convert.ToInt32(pk);
                                     appLogDao.Comments = Comments;
-                                    appLogDao.CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString());
+                                    appLogDao.CommentsEMP = targetEmpId;
                                     appLogDao.ShowStatus = "Drafted";
 
 
@@ -367,11 +347,11 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                                         ActionStatus = "Verified",
                                         ApproveDate = DateTime.Now,
                                         ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
-                                        PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                        PreEmpInfoId = targetEmpId,
                                         ForEmpInfoId = Convert.ToInt32(CheckFinalApproval.Rows[0]["EmpInfoId"].ToString()),
                                         BSCAppraisalSelfMasterId = Convert.ToInt32(pk),
                                         Comments = Comments,
-                                        CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                        CommentsEMP = targetEmpId,
                                          ShowStatus = "Submitted"
 
                                     };
@@ -397,10 +377,10 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                         else if (repId > 0)
                         {
                             aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(mid.ToString()); ;
-                            aMaster.EmpInfoId = Convert.ToInt32(Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()));
+                            aMaster.EmpInfoId = targetEmpId;
 
 
-                            aMaster.FinancialYearId = Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()); ;
+                            aMaster.FinancialYearId = targetFinYearId; ;
                             int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, FuncData, PartBData, Frm, HttpContext.Current.Session["UserId"].ToString());
                             if (pk > 0)
                             {
@@ -414,10 +394,10 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                                     appLogDao.ApproveDate = DateTime.Now;
                                     appLogDao.ApproveBy = HttpContext.Current.Session["UserId"].ToString();
                                     appLogDao.PreEmpInfoId = Convert.ToInt32(0);
-                                    appLogDao.ForEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString());
+                                    appLogDao.ForEmpInfoId = targetEmpId;
                                     appLogDao.BSCAppraisalSelfMasterId = Convert.ToInt32(pk);
                                     appLogDao.Comments = Comments;
-                                    appLogDao.CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString());
+                                    appLogDao.CommentsEMP = targetEmpId;
                                     appLogDao.ShowStatus = "Drafted";
 
 
@@ -436,11 +416,11 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
                                         ActionStatus = "Verified",
                                         ApproveDate = DateTime.Now,
                                         ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
-                                        PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                        PreEmpInfoId = targetEmpId,
                                         ForEmpInfoId = Convert.ToInt32(dtempdata.Rows[0]["ReportingEmpId"].ToString()),
                                         BSCAppraisalSelfMasterId = Convert.ToInt32(pk),
                                         Comments = Comments,
-                                        CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                        CommentsEMP = targetEmpId,
                                         ShowStatus = "Submitted"
 
                                     };
@@ -656,13 +636,12 @@ public partial class Appraisal_BSCOKRSelfKPI : System.Web.UI.Page
 
     //}
     [WebMethod]
-    public static object GetEmpinfo()
+    public static object GetEmpinfo(int empInfoId = 0)
     {
-        // Your existing logic here, but remove the usage of UI controls
-        // since this is a static method now.
         var result = new Dictionary<string, string>();
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-        DataTable dtEmp = _appPartA.GetEmployeeDetails(Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        DataTable dtEmp = _appPartA.GetEmployeeDetails(targetEmpId);
         if (dtEmp.Rows.Count > 0)
         {
             result["CompanyId"] = dtEmp.Rows[0]["CompanyId"].ToString().Trim();

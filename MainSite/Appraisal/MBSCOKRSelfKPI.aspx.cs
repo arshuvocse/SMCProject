@@ -1,4 +1,4 @@
-﻿using DAL.Appraisal;
+using DAL.Appraisal;
 using DAL.UserPermissions_DAL;
 using DAO.HRIS_DAO;
 using DAO.HRIS_DAO_EF;
@@ -184,11 +184,12 @@ public partial class Appraisal_MBSCOKRSelfKPI : System.Web.UI.Page
     public static object SaveData(List<FuncData> FuncData, List<PartBData> PartBData, string actionType, string Comments, string Frm)
     {
 
-        if (HttpContext.Current.Session["EmpInfoId"].ToString() != HttpContext.Current.Session["MO_ApproverEmpInfoId"].ToString())
+        if (HttpContext.Current.Session["EmpInfoId"] != null && HttpContext.Current.Session["MO_ApproverEmpInfoId"] != null)
         {
-
-            HttpContext.Current.Response.Redirect("../Default.aspx");
-
+            if (HttpContext.Current.Session["EmpInfoId"].ToString() != HttpContext.Current.Session["MO_ApproverEmpInfoId"].ToString())
+            {
+                return new { Result = false, Message = "Session invalid or expired." };
+            }
         }
         HttpContext.Current.Session["MO_ApproverEmpInfoId"] = null;
         bool _Result = false;

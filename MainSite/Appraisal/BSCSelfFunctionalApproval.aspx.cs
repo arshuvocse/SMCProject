@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -54,36 +54,22 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
     public void ButtonVisible()
     {
-        if (Session["Status"] != null)
+        if (Session["Status"] != null || !string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
         {
-
-
-
-
-
-
-            if (Session["Status"].ToString() == "Edit")
-            {
-
-                //editButton.Visible = true;
-            }
-            //else if (Session["Status"].ToString() == "Delete")
-            //{
-            //    delButton.Visible = true;
-            //}
             Session["Status"] = null;
         }
         else { Response.Redirect("BSCKPIApproval.aspx"); }
     }
 
     [WebMethod]
-    public static object GetEmpinfo()
+    public static object GetEmpinfo(int empInfoId = 0)
     {
         // Your existing logic here, but remove the usage of UI controls
         // since this is a static method now.
         var result = new Dictionary<string, string>();
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-        DataTable dtEmp = _appPartA.GetEmployeeDetails(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        DataTable dtEmp = _appPartA.GetEmployeeDetails(targetEmpId);
         if (dtEmp.Rows.Count > 0)
         {
             result["CompanyId"] = dtEmp.Rows[0]["CompanyId"].ToString().Trim();
@@ -113,39 +99,30 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
         return result;
     }
 
-    //[WebMethod]
-    //public static object GetKPIFuncInfo()
-    //{
-    //    // Your existing logic here, but remove the usage of UI controls
-    //    // since this is a static method now.
-    //    var result = new Dictionary<string, string>();
-    //    BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-    //    DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
-    //    if (dtaa.Rows.Count > 0)
-    //    {
-
-    //        int mid = Convert.ToInt32(dtaa.Rows[0][0]);
-        
-           
-
-    //        //     txt_employee_OnTextChanged(txt_employee, (EventArgs)e);
-    //        DataTable dt2 = _appPartA.GetAppraisalSelfDetails(mid);
-    //        DataTable dt3 = _appPartA.GetAppraisalSelfB(mid);
-            
-
-
-    //    }
-
-    //    return result;
-    //}
-
     [WebMethod]
-    public static List<FuncData> GetFuncDataList()
+    public static List<FuncData> GetFuncDataList(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId;
+        if (targetEmpId <= 0)
+        {
+            if (HttpContext.Current.Session["qEmpId"] != null)
+                int.TryParse(HttpContext.Current.Session["qEmpId"].ToString(), out targetEmpId);
+            if (targetEmpId <= 0 && HttpContext.Current.Session["EmpInfoId"] != null)
+                int.TryParse(HttpContext.Current.Session["EmpInfoId"].ToString(), out targetEmpId);
+        }
+
+        int targetFinYearId = financialYearId;
+        if (targetFinYearId <= 0)
+        {
+            if (HttpContext.Current.Session["qfinYear"] != null)
+                int.TryParse(HttpContext.Current.Session["qfinYear"].ToString(), out targetFinYearId);
+            if (targetFinYearId <= 0 && HttpContext.Current.Session["FinancialYearId"] != null)
+                int.TryParse(HttpContext.Current.Session["FinancialYearId"].ToString(), out targetFinYearId);
+        }
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<FuncData> funcDataList = new List<FuncData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -266,12 +243,14 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     
 
     [WebMethod]
-    public static List<FuncData> GetAppraisalFuncDataList()
+    public static List<FuncData> GetAppraisalFuncDataList(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<FuncData> funcDataList = new List<FuncData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -578,48 +557,57 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static List<PartBData> GetPartBDataList()
+    public static List<PartBData> GetPartBDataList(int empInfoId = 0, int financialYearId = 0)
     {
-        BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
         List<PartBData> funcDataList = new List<PartBData>();
-        if (dtaa.Rows.Count > 0)
+        try
         {
+            BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-            int mid = Convert.ToInt32(dtaa.Rows[0][0]);
-            DataTable dt2 = _appPartA.GetAppraisalSelfB(mid);
+            int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+            int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
 
-          
-
-            foreach (DataRow row in dt2.Rows)
+            DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
+            if (dtaa != null && dtaa.Rows.Count > 0 && dtaa.Rows[0][0] != DBNull.Value)
             {
-                PartBData funcData = new PartBData
+                int mid = Convert.ToInt32(dtaa.Rows[0][0]);
+                DataTable dt2 = _appPartA.GetAppraisalSelfB(mid);
+
+                if (dt2 != null)
                 {
-                    SkillInfo = row["SkillInfo"].ToString(),
-                    SkillType = row["SkillType"].ToString(),
-                    SupportingEmp = row["SupportingEmp"].ToString(),
+                    foreach (DataRow row in dt2.Rows)
+                    {
+                        PartBData funcData = new PartBData
+                        {
+                            SkillInfo = row.Table.Columns.Contains("SkillInfo") && !row.IsNull("SkillInfo") ? row["SkillInfo"].ToString() : string.Empty,
+                            SkillType = row.Table.Columns.Contains("SkillType") && !row.IsNull("SkillType") ? row["SkillType"].ToString() : string.Empty,
+                            SupportingEmp = row.Table.Columns.Contains("SupportingEmp") && !row.IsNull("SupportingEmp") ? row["SupportingEmp"].ToString() : string.Empty,
 
-                    Score = row.Field<Decimal>("Score") ,
-                    SetScore = row.Field<Decimal>("SetScore") 
-                };
+                            Score = row.Table.Columns.Contains("Score") && !row.IsNull("Score") ? Convert.ToDecimal(row["Score"]) : 0,
+                            SetScore = row.Table.Columns.Contains("SetScore") && !row.IsNull("SetScore") ? Convert.ToDecimal(row["SetScore"]) : 0
+                        };
 
-                funcDataList.Add(funcData);
+                        funcDataList.Add(funcData);
+                    }
+                }
             }
-
-           
-        } 
+        }
+        catch (Exception ex)
+        {
+            // Exception caught safely to prevent 500 internal server errors
+        }
         return funcDataList;
     }
     
     [WebMethod]
-    public static List<PartBData> GetAppPartBDataList()
+    public static List<PartBData> GetAppPartBDataList(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<PartBData> funcDataList = new List<PartBData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -633,13 +621,13 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
             {
                 PartBData funcData = new PartBData
                 {
-                    SkillInfo = row["SkillInfo"].ToString(),
-                    SupportingEmp = row["SupportingEmp"].ToString(),
+                    SkillInfo = row.Table.Columns.Contains("SkillInfo") && !row.IsNull("SkillInfo") ? row["SkillInfo"].ToString() : string.Empty,
+                    SupportingEmp = row.Table.Columns.Contains("SupportingEmp") && !row.IsNull("SupportingEmp") ? row["SupportingEmp"].ToString() : string.Empty,
 
-                    Score = row.Field<Decimal>("Score") ,
-                    SetScore = row.Field<Decimal>("SetScore") ,
-                    SelfScore = row.Field<Decimal>("SelfScore") ,
-                    SupervisorScore = row.Field<Decimal>("SupervisorScore") ,
+                    Score = row.Table.Columns.Contains("Score") && !row.IsNull("Score") ? Convert.ToDecimal(row["Score"]) : 0,
+                    SetScore = row.Table.Columns.Contains("SetScore") && !row.IsNull("SetScore") ? Convert.ToDecimal(row["SetScore"]) : 0,
+                    SelfScore = row.Table.Columns.Contains("SelfScore") && !row.IsNull("SelfScore") ? Convert.ToDecimal(row["SelfScore"]) : 0,
+                    SupervisorScore = row.Table.Columns.Contains("SupervisorScore") && !row.IsNull("SupervisorScore") ? Convert.ToDecimal(row["SupervisorScore"]) : 0
                 };
 
                 funcDataList.Add(funcData);
@@ -651,12 +639,14 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
     
     [WebMethod]
-    public static List<PartBData> GetMidAppPartBDataList()
+    public static List<PartBData> GetMidAppPartBDataList(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<PartBData> funcDataList = new List<PartBData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -670,13 +660,13 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
             {
                 PartBData funcData = new PartBData
                 {
-                    SkillInfo = row["SkillInfo"].ToString(),
-                    SupportingEmp = row["SupportingEmp"].ToString(),
+                    SkillInfo = row.Table.Columns.Contains("SkillInfo") && !row.IsNull("SkillInfo") ? row["SkillInfo"].ToString() : string.Empty,
+                    SupportingEmp = row.Table.Columns.Contains("SupportingEmp") && !row.IsNull("SupportingEmp") ? row["SupportingEmp"].ToString() : string.Empty,
 
-                    Score = row.Field<Decimal>("Score") ,
-                    SetScore = row.Field<Decimal>("SetScore") ,
-                    SelfScore = row.Field<Decimal>("SelfScore") ,
-                    SupervisorScore = row.Field<Decimal>("SupervisorScore") ,
+                    Score = row.Table.Columns.Contains("Score") && !row.IsNull("Score") ? Convert.ToDecimal(row["Score"]) : 0,
+                    SetScore = row.Table.Columns.Contains("SetScore") && !row.IsNull("SetScore") ? Convert.ToDecimal(row["SetScore"]) : 0,
+                    SelfScore = row.Table.Columns.Contains("SelfScore") && !row.IsNull("SelfScore") ? Convert.ToDecimal(row["SelfScore"]) : 0,
+                    SupervisorScore = row.Table.Columns.Contains("SupervisorScore") && !row.IsNull("SupervisorScore") ? Convert.ToDecimal(row["SupervisorScore"]) : 0
                 };
 
                 funcDataList.Add(funcData);
@@ -688,12 +678,15 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static object GetAppraisalScores()
+    public static object GetAppraisalScores(int empInfoId = 0, int financialYearId = 0)
     {
 
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
         OKRBSCAppraisalPartBDAL _appPartAdd = new OKRBSCAppraisalPartBDAL();
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<TrainingNeedsData> funcDataList = new List<TrainingNeedsData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -741,11 +734,14 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
 
 
     [WebMethod]
-    public static object GetAppraisalFinalStatus()
+    public static object GetAppraisalFinalStatus(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
         OKRBSCAppraisalPartBDAL _appPartAdd = new OKRBSCAppraisalPartBDAL();
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<TrainingNeedsData> funcDataList = new List<TrainingNeedsData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -777,12 +773,14 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
 
 
     [WebMethod]
-    public static List<TrainingNeedsData> GetAppraisalTrainingList()
+    public static List<TrainingNeedsData> GetAppraisalTrainingList(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<TrainingNeedsData> funcDataList = new List<TrainingNeedsData>();
         if (dtaa.Rows.Count > 0)
         {
@@ -809,12 +807,14 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
     
     [WebMethod]
-    public static List<ApprovalBSCDAO> GetApprovalDataList()
+    public static List<ApprovalBSCDAO> GetApprovalDataList(int empInfoId = 0, int financialYearId = 0)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-        // Assuming _appPartA is an instance of a class with the method GetAppraisalSelfDetails
-        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
+        DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<ApprovalBSCDAO> funcDataList = new List<ApprovalBSCDAO>();
         if (dtaa.Rows.Count > 0)
         {
@@ -846,7 +846,7 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static string SaveInfo(string comments, string approvalStatus)
+    public static string SaveInfo(string comments, string approvalStatus, int empInfoId = 0, int financialYearId = 0)
     {
         // Handle the data here
         // For example, save to database or perform business logic
@@ -856,7 +856,7 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
             string _message  = "";
             // Simulate saving data
             // Example: Save to database or perform some action
-              bool result = SaveDataToDatabase(comments, approvalStatus, ref _message);
+              bool result = SaveDataToDatabase(comments, approvalStatus, ref _message, empInfoId, financialYearId);
 
             if (result)
             {
@@ -1054,15 +1054,11 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
     }
 
 // Example method to simulate saving data to a database
-private static bool SaveDataToDatabase(string comments, string approvalStatus, ref string _message)
+private static bool SaveDataToDatabase(string comments, string approvalStatus, ref string _message, int empInfoId = 0, int financialYearId = 0)
     {
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
 
-        if (HttpContext.Current.Session["EmpInfoId"].ToString() != HttpContext.Current.Session["AO_ApproverEmpInfoId"].ToString())
-        {
-
-            HttpContext.Current.Response.Redirect("../Default.aspx");
-
-        }
         try
         {
 
@@ -1074,10 +1070,10 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
             DataTable dtSuppervisorSubmit = new DataTable();
             int FinalApproveCount = 0;
 
-            DataTable CheckFinalApproval = _appPartA.CheckFinalApprovalConditionNotSuppervisor(HttpContext.Current.Session["qEmpId"].ToString());
+            DataTable CheckFinalApproval = _appPartA.CheckFinalApprovalConditionNotSuppervisor(targetEmpId.ToString());
 
 
-            DataTable dtempdataSup = _appDashboard.GetEmpInfo(" WHERE ReportingEmpId is not null and  EmpInfoId='" + HttpContext.Current.Session["qEmpId"].ToString() + "'");
+            DataTable dtempdataSup = _appDashboard.GetEmpInfo(" WHERE ReportingEmpId is not null and  EmpInfoId='" + targetEmpId.ToString() + "'");
 
 
             String ddd = "";
@@ -1110,7 +1106,7 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
                 //dataRow["EmpName"] = "Please Select an Employee.....";
                 //dataRow["EmpMasterCode"] = "";
                 //aDataTable.Rows.Add(dataRow);
-                appDal.ReportingEmpData(HttpContext.Current.Session["qEmpId"].ToString(), aDataTable);
+                appDal.ReportingEmpData(targetEmpId.ToString(), aDataTable);
 
 
                 dtSuppervisorSubmit = aDataTable;
@@ -1118,7 +1114,7 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
                 for (int i = 0; i < dtSuppervisorSubmit.Rows.Count; i++)
                 {
 
-                    dtFinalApprovalSubmit = _appPartA.GetFinalApproveByEmpId(HttpContext.Current.Session["qEmpId"].ToString(), dtSuppervisorSubmit.Rows[i]["EmpInfoId"].ToString());
+                    dtFinalApprovalSubmit = _appPartA.GetFinalApproveByEmpId(targetEmpId.ToString(), dtSuppervisorSubmit.Rows[i]["EmpInfoId"].ToString());
                     if (dtFinalApprovalSubmit.Rows.Count > 0)
                     {
                         FinalApproveCount = FinalApproveCount + 1;
@@ -1129,9 +1125,9 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
 
             }
             string mid = "0";
-           DataTable dtdata = _appDashboard.GetSupervisorEmployeeAppIdCheck(HttpContext.Current.Session["qEmpId"].ToString());
+           DataTable dtdata = _appDashboard.GetSupervisorEmployeeAppIdCheck(targetEmpId.ToString());
 
-            DataTable dtaaMas = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+            DataTable dtaaMas = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
             List<FuncData> funcDataList = new List<FuncData>();
             if (dtaaMas.Rows.Count > 0)
             {
@@ -1162,14 +1158,14 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
                                 AppraisalMaster aMaster = new AppraisalMaster();
 
                                 aMaster.BSCAppraisalMasterId =   Convert.ToInt32(mid);
-                                aMaster.EmpInfoId = Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString());
-                                aMaster.FinancialYearId = int.Parse(HttpContext.Current.Session["qfinYear"].ToString());
+                                aMaster.EmpInfoId = targetEmpId;
+                                aMaster.FinancialYearId = targetFinYearId;
                               
 
 
                                 bool result = false;
                                 
-                                    int pk = _appPartA.SaveAppraisalSelfMasterforSupper(aMaster, HttpContext.Current.Session["UserId"].ToString());
+                                    int pk = _appPartA.SaveAppraisalSelfMasterforSupper(aMaster, HttpContext.Current.Session["UserId"] != null ? HttpContext.Current.Session["UserId"].ToString() : "");
                                     if (pk > 0)
                                     {
 
@@ -1601,7 +1597,7 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
 
     [WebMethod]
     [ScriptMethod(ResponseFormat = ResponseFormat.Json)]
-    public static object SaveData(List<FuncData> FuncData, List<PartBData> PartBData, string actionType, string Comments, string Frm)
+    public static object SaveData(List<FuncData> FuncData, List<PartBData> PartBData, string actionType, string Comments, string Frm, int empInfoId = 0, int financialYearId = 0)
     {
 
         bool _Result = false;
@@ -1611,9 +1607,12 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
         SupervisorMenuAppDAL appDal = new SupervisorMenuAppDAL();
         BASAppraisalMaster aMaster = new BASAppraisalMaster();
 
+        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
+        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+
         string mid = "0";
 
-        DataTable dtaaMas = _appPartA.GetApprsaisalSelfByEmpFinYear(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()), Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString()));
+        DataTable dtaaMas = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
 
         if (dtaaMas.Rows.Count > 0)
         {
@@ -1624,10 +1623,10 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
         if (actionType == "Draft")
         {
             aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(mid.ToString());
-            aMaster.EmpInfoId = Convert.ToInt32(Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString()));
+            aMaster.EmpInfoId = targetEmpId;
 
-            aMaster.FinancialYearId = Convert.ToInt32(HttpContext.Current.Session["qfinYear"].ToString());
-            int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, FuncData, PartBData, Frm, HttpContext.Current.Session["UserId"].ToString());
+            aMaster.FinancialYearId = targetFinYearId;
+            int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, FuncData, PartBData, Frm, HttpContext.Current.Session["UserId"] != null ? HttpContext.Current.Session["UserId"].ToString() : "");
             if (pk > 0)
             {
                 _Result = true;

@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="MBSCOKRSelfKPIDtls.aspx.cs" Inherits="Appraisal_MBSCOKRSelfKPIDtls" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="MBSCOKRSelfKPIDtls.aspx.cs" Inherits="Appraisal_MBSCOKRSelfKPIDtls" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
@@ -951,19 +951,19 @@
 
         }
         function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
             $.ajax({
                 type: "POST",
                 url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-                data: JSON.stringify({}),
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                 success: function (response) {
                     var data = response.d;
                     var tbody = $("#gv_AppraisalFunc");
                     if (Array.isArray(data)) {
-                        data.forEach(function (item, index) {
-                            tbody.empty(); // Clear the table body
-                        })
+                        tbody.empty(); // Clear the table body ONCE
                     }
                     var _t = 0;
 

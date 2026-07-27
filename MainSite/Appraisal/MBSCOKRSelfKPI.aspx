@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="MBSCOKRSelfKPI.aspx.cs" Inherits="Appraisal_MBSCOKRSelfKPI" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="MBSCOKRSelfKPI.aspx.cs" Inherits="Appraisal_MBSCOKRSelfKPI" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
@@ -371,7 +371,7 @@
 
             dimensionHeader.innerHTML = (MValue === "OKR" ? "OKR Dimension" : "BSC Dimension") + redAsterisk;
             lblHead.innerHTML = (MValue === "OKR" ? "OKR  Mid-Year  Setup" : "BSC  Mid-Year  Setup") + redAsterisk;
-            $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+            $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
 
             // Call this function on relevant events, such as when a row is added, removed, or modified
@@ -574,7 +574,7 @@
                 $('#gv_AppraisalFunc').append(newRow);
                 updateSerialNumbers();
                 const redAsterisk = '<span style="color: red;">*</span>';
-                $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+                $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
             });
            
@@ -1030,19 +1030,19 @@
 
         }
         function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
             $.ajax({
                 type: "POST",
                 url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-                data: JSON.stringify({}),
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                 success: function (response) {
                     var data = response.d;
                     var tbody = $("#gv_AppraisalFunc");
                     if (Array.isArray(data)) {
-                        data.forEach(function (item, index) {
-                            tbody.empty(); // Clear the table body
-                        })
+                        tbody.empty(); // Clear the table body ONCE
                     }
                     var _t = 0;
                     var serialNumber = 1; // Initialize serial number counter

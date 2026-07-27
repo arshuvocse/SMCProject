@@ -705,7 +705,7 @@ where A.CompanyId = " + companyId + "  " + param + "";
           ('Employee ID: '+ e.EmpMasterCode+', Employee Name: '+ +e.EmpName+ ISNULL(', Designation: '+desg.Designation,'')) employee ,
         dpt.DepartmentName ,
         c.CompanyName ,
-        a.FinancialYearId,
+        SMAster.FinancialYearId FinancialYearId,
           A.FYDes_BSCDec FinancialYearDesc,
 		app.IsApprove, (CASE WHEN SMAster.ActionStatus<>'Approved' then 'Not Approved' ELSE SMAster.ActionStatus END)AS ActionStatus,ForEmp.EmpMasterCode+' : '+ForEmp.EmpName as PendingEmp
 ,(CASE WHEN tblBSCAppraisalMasterAppLog.ActionStatus<>'Approved' then 'Not Approved' ELSE tblBSCAppraisalMasterAppLog.ActionStatus END)AS ActionStatusAppraisal,ForEmpApp.EmpMasterCode+' : '+ ForEmpApp.EmpName as PendingEmpApp
@@ -759,7 +759,7 @@ SELECT DISTINCT    ISNULL(IsAgreed,0) IsAgreed, ISNULL(IsDisagreed,0) IsDisagree
           ('Employee ID: '+ e.EmpMasterCode+', Employee Name: '+ +e.EmpName+ ISNULL(', Designation: '+desg.Designation,'')) employee ,
         dpt.DepartmentName ,
         c.CompanyName ,
-        a.FinancialYearId,
+       SMAster.FinancialYearId FinancialYearId,
           a.FYDes_BSCDec FinancialYearDesc,
 		app.IsApprove, (CASE WHEN SMAster.ActionStatus<>'Approved' then 'Not Approved' ELSE SMAster.ActionStatus END)AS ActionStatus, ForEmp.EmpMasterCode+' : '+ForEmp.EmpName as PendingEmp
 ,(CASE WHEN tblBSCAppraisalMasterAppLog.ActionStatus<>'Approved' then 'Not Approved' ELSE tblBSCAppraisalMasterAppLog.ActionStatus END)AS ActionStatusAppraisal,ForEmpApp.EmpMasterCode+' : '+ ForEmpApp.EmpName as PendingEmpApp
@@ -819,7 +819,7 @@ LEFT  JOIN (SELECT BSCAppraisalSelfMasterId, MAX(Version)MaxVer FROM dbo.tblBSCA
           ('Employee ID: '+ e.EmpMasterCode+', Employee Name: '+ +e.EmpName+ ISNULL(', Designation: '+desg.Designation,'')) employee ,
         dpt.DepartmentName ,
         c.CompanyName ,
-        a.FinancialYearId,
+        SMAster.FinancialYearId FinancialYearId,
            a.FYDes_BSCDec FinancialYearDesc,
 		app.IsApprove, (CASE WHEN SMAster.ActionStatus<>'Approved' then 'Not Approved' ELSE SMAster.ActionStatus END)AS ActionStatus,ForEmp.EmpMasterCode+' : '+ForEmp.EmpName as PendingEmp
 ,(CASE WHEN tblAppraisalMasterAppLog.ActionStatus<>'Approved' then 'Not Approved' ELSE tblAppraisalMasterAppLog.ActionStatus END)AS ActionStatusAppraisal,ForEmpApp.EmpMasterCode+' : '+ ForEmpApp.EmpName as PendingEmpApp
@@ -873,7 +873,7 @@ SELECT DISTINCT     ISNULL(IsAgreed,0) IsAgreed, ISNULL(IsDisagreed,0) IsDisagre
           ('Employee ID: '+ e.EmpMasterCode+', Employee Name: '+ +e.EmpName+ ISNULL(', Designation: '+desg.Designation,'')) employee ,
         dpt.DepartmentName ,
         c.CompanyName ,
-        a.FinancialYearId,
+       SMAster.FinancialYearId FinancialYearId,
          a.FYDes_BSCDec FinancialYearDesc,
 		app.IsApprove, (CASE WHEN SMAster.ActionStatus<>'Approved' then 'Not Approved' ELSE SMAster.ActionStatus END)AS ActionStatus, ForEmp.EmpMasterCode+' : '+ForEmp.EmpName as PendingEmp
 ,(CASE WHEN tblAppraisalMasterAppLog.ActionStatus<>'Approved' then 'Not Approved' ELSE tblAppraisalMasterAppLog.ActionStatus END)AS ActionStatusAppraisal,ForEmpApp.EmpMasterCode+' : '+ ForEmpApp.EmpName as PendingEmpApp

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -1676,8 +1676,10 @@ public partial class Appraisal_OKRBSCAppraisalDashboardSelf : System.Web.UI.Page
 
             int selfMaster = int.Parse(hfselfMaster.Value);
             id_selfID.Value = selfMaster.ToString();
+            ViewState["BehSelfID"] = selfMaster;
             DataTable dt = _appPartA.GetAppraisalSelf(Convert.ToInt32(selfMaster));
             id_mastetID.Value = masterID.ToString();
+            ViewState["BehMasterID"] = masterID;
             DataTable dt33 = _appPartA.GetAppraisalPartB_new(masterID);
             DataTable dt3 = _appPartA.GetAppraisalSelfB(Convert.ToInt32(selfMaster));
             ViewState["PARTB"] = dt3;
@@ -3649,7 +3651,7 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
                 TextBox txtSelfAssessment = (TextBox)gv_AppraisalFunc.Rows[i].FindControl("txtSelfAssessment");
                 
                 //CheckBox isActiveCheckBox = (CheckBox)gv_AppraisalFunc.Rows[i].FindControl("isActiveCheckBox");
-                if (hdnDimensionStr.Value != "" )
+                if (!string.IsNullOrEmpty(hdnDimensionStr.Value) || (gv_AppraisalFunc.DataKeys[i] != null && gv_AppraisalFunc.DataKeys[i][1] != null))
                 {
                     AppraisalFunctionalAreaBSC area = new AppraisalFunctionalAreaBSC();
                     try
@@ -3660,35 +3662,32 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
                     catch (Exception)
                     {
                         area.BSCAppraisalSelfFucAreaId = 0;
-                       
-                        //throw;
                     }
-                    area.IsActive =true;
-                    area.DimensionStr = hdnDimensionStr.Value.Trim().ToString();
-                    area.ObjectiveGoal = hdnObjectiveGoal.Value.Trim().ToString();
-                    area.SelfAssessment = txtSelfAssessment.Text.Trim().ToString();
-                    area.KPIMeasure = txtKPIMeasure.Text.Trim().ToString();
-                    area.Initiatives = txtInitiatives.Text.Trim().ToString();
-                    area.KpiWeight = Convert.ToDecimal(txtKpiWeight.Text.Trim().ToString());
+                    area.IsActive = true;
+                    area.DimensionStr = hdnDimensionStr != null ? hdnDimensionStr.Value.Trim() : "";
+                    area.ObjectiveGoal = hdnObjectiveGoal != null ? hdnObjectiveGoal.Value.Trim() : "";
+                    area.SelfAssessment = txtSelfAssessment != null ? txtSelfAssessment.Text.Trim() : "";
+                    area.KPIMeasure = txtKPIMeasure != null ? txtKPIMeasure.Text.Trim() : "";
+                    area.Initiatives = txtInitiatives != null ? txtInitiatives.Text.Trim() : "";
+                    area.KpiWeight = (txtKpiWeight != null && !string.IsNullOrEmpty(txtKpiWeight.Text.Trim())) ? Convert.ToDecimal(txtKpiWeight.Text.Trim()) : 0;
                  
-                    area.SelfMark = string.IsNullOrEmpty(txtselfMark.Text) ? 0 : Convert.ToDecimal(txtselfMark.Text.Trim().ToString());
-                   // area.SupervisorMark = string.IsNullOrEmpty(txtSuperMark.Text) ? 0 : Convert.ToDecimal(txtSuperMark.Text.Trim().ToString());
+                    area.SelfMark = (txtselfMark != null && !string.IsNullOrEmpty(txtselfMark.Text.Trim())) ? Convert.ToDecimal(txtselfMark.Text.Trim()) : 0;
                     
-
-
                     try
                     {
-                        area.ResultYearEnd = Convert.ToString(txtResultYearEnd.Text.Trim().ToString());
+                        area.ResultYearEnd = txtResultYearEnd != null ? txtResultYearEnd.Text.Trim() : "";
                     }
                     catch (Exception)
                     {
-                        area.ResultYearEnd ="";
-                        //throw;
+                        area.ResultYearEnd = "";
                     }
-                    area.Deadline = Convert.ToDateTime(txtDeadLine.Text.Trim().ToString());
+                    if (txtDeadLine != null && !string.IsNullOrEmpty(txtDeadLine.Text.Trim()))
+                    {
+                        area.Deadline = Convert.ToDateTime(txtDeadLine.Text.Trim());
+                    }
 
                     area.SupervisorMark = 0;
-                    area.MidYearStatus = txtMidStatus.Text.Trim().ToString();
+                    area.MidYearStatus = txtMidStatus != null ? txtMidStatus.Text.Trim() : "";
 
                     functional.Add(area);
                 }
@@ -3698,27 +3697,47 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
 
             AppraisalMaster aMaster = new AppraisalMaster();
 
-            aMaster.AppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
-            aMaster.BSCAppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
-            aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
-            aMaster.FinancialYearId = Convert.ToInt32(FinancialYearDropDownList.SelectedValue);
-            aMaster.AppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
+            int mId = 0;
+            int.TryParse(id_mastetID.Value, out mId);
+            aMaster.AppraisalMasterId = mId;
+            aMaster.BSCAppraisalMasterId = mId;
+
+            int empId = 0;
+            int.TryParse(id_Empid.Value, out empId);
+            aMaster.EmpInfoId = empId;
+
+            int finId = 0;
+            int.TryParse(FinancialYearDropDownList.SelectedValue, out finId);
+            aMaster.FinancialYearId = finId;
+
+            int selfId = 0;
+            int.TryParse(id_selfID.Value, out selfId);
+            aMaster.AppraisalSelfMasterId = selfId;
+            aMaster.BSCAppraisalSelfMasterId = selfId;
 
 
             bool result = false;
             if (functional.Count > 0)
             {
-                using (TransactionScope scope = new TransactionScope())
+                try
                 {
-                    int pk = _appPartA.SaveAppraisalMaster(aMaster, Session["UserId"].ToString());
-                    if (pk > 0)
+                    using (TransactionScope scope = new TransactionScope())
                     {
-                        result = _appPartA.SaveAppraialFunctionalDetails(functional, pk, aMaster.AppraisalSelfMasterId);
+                        string userId = Session["UserId"] != null ? Session["UserId"].ToString() : (Session["LoginName"] != null ? Session["LoginName"].ToString() : "");
+                        int pk = _appPartA.SaveAppraisalMaster(aMaster, userId);
+                        if (pk > 0)
+                        {
+                            result = _appPartA.SaveAppraialFunctionalDetails(functional, pk, aMaster.AppraisalSelfMasterId);
+                        }
+                        if (result)
+                        {
+                            scope.Complete();
+                        }
                     }
-                    if (result)
-                    {
-                        scope.Complete();
-                    }
+                }
+                catch (Exception ex)
+                {
+                    result = false;
                 }
             }
             else
@@ -4178,8 +4197,24 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
 
     protected void btnBehave_OnClick(object sender, EventArgs e)
     {
+        // Restore IDs from ViewState if HiddenField lost value across UpdatePanel partial postback
+        if (string.IsNullOrEmpty(id_mastetID.Value) || id_mastetID.Value == "0")
+        {
+            if (ViewState["BehMasterID"] != null)
+                id_mastetID.Value = ViewState["BehMasterID"].ToString();
+        }
+        if (string.IsNullOrEmpty(id_selfID.Value) || id_selfID.Value == "0")
+        {
+            if (ViewState["BehSelfID"] != null)
+                id_selfID.Value = ViewState["BehSelfID"].ToString();
+        }
 
-
+        if (string.IsNullOrEmpty(id_selfID.Value) || id_selfID.Value == "0" ||
+            string.IsNullOrEmpty(id_mastetID.Value) || id_mastetID.Value == "0")
+        {
+            AlertMessageBoxShow("Session expired. Please close and reopen the Behavioral panel.");
+            return;
+        }
 
         if (ValidationBehave() == true)
         {
@@ -4194,19 +4229,21 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
                 TextBox txtSelfScore = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SelfScore");
                 Label MidSetScore = (Label)gv_AppraisalPartB.Rows[i].FindControl("MidSetScore");
 
-                if (txtSkillInfo.Text.Trim().ToString() != "" && txtSelfScore.Text.Trim().ToString() != "")
+                // Only skip rows where SkillInfo is truly empty (SelfScore "0" is valid)
+                if (!string.IsNullOrWhiteSpace(txtSkillInfo.Text))
                 {
                     AppraisalBehaveArea area = new AppraisalBehaveArea();
                     area.AppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
                     area.AppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
-                    area.SkillInfo = txtSkillInfo.Text.Trim().ToString();
-                    area.SupportingEmp = txtSupportingEmp.Text.Trim().ToString();
-                    area.Score = Convert.ToDecimal(txtScore.Text.ToString());
-                    area.SetScore = Convert.ToDecimal(SetScore.Text.ToString());
-                    area.SelfScore = Convert.ToDecimal(txtSelfScore.Text.ToString());
+                    area.SkillInfo = txtSkillInfo.Text.Trim();
+                    area.SupportingEmp = txtSupportingEmp != null ? txtSupportingEmp.Text.Trim() : "";
+                    area.Score = string.IsNullOrEmpty(txtScore.Text) ? 0 : Convert.ToDecimal(txtScore.Text);
+                    area.SetScore = string.IsNullOrEmpty(SetScore.Text) ? 0 : Convert.ToDecimal(SetScore.Text);
+                    area.SelfScore = string.IsNullOrEmpty(txtSelfScore.Text) ? 0 : Convert.ToDecimal(txtSelfScore.Text);
+                    area.SupervisorScore = 0;
                     try
                     {
-                        area.MidYearSuperScore = Convert.ToDecimal(MidSetScore.Text.ToString());
+                        area.MidYearSuperScore = string.IsNullOrEmpty(MidSetScore.Text) ? 0 : Convert.ToDecimal(MidSetScore.Text);
                     }
                     catch
                     {
@@ -4215,38 +4252,60 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
                     area.Comments = "";
 
                     aList.Add(area);
-
                 }
-
-
             }
+
             if (aList.Count > 0)
             {
-                bool result;
-                using (TransactionScope scope = new TransactionScope())
+                bool result = false;
+                try
                 {
-                    result = _appraisalPartBdal.SaveAppraisalPartB(aList, Convert.ToInt32(id_selfID.Value));
-                    if (result)
+                    using (TransactionScope scope = new TransactionScope())
                     {
-                        scope.Complete();
+                        AppraisalMaster aMaster = new AppraisalMaster();
+                        aMaster.AppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
+                        aMaster.BSCAppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
+                        aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
+                        int finIdBehave = 0;
+                        int.TryParse(FinancialYearDropDownList.SelectedValue, out finIdBehave);
+                        aMaster.FinancialYearId = finIdBehave;
+                        aMaster.AppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
+                        aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
+
+                        string userIdBehave = Session["UserId"] != null ? Session["UserId"].ToString() : (Session["LoginName"] != null ? Session["LoginName"].ToString() : "");
+                        int pk = _appPartA.SaveAppraisalMaster(aMaster, userIdBehave);
+
+                        result = pk > 0 && _appraisalPartBdal.SaveAppraisalPartB(aList, Convert.ToInt32(id_selfID.Value));
+                        if (result)
+                        {
+                            scope.Complete();
+                        }
                     }
                 }
-                if (result == true)
+                catch (Exception ex)
                 {
+                    result = false;
+                }
 
-
+                if (result)
+                {
+                    // Close the modal and reload page to reflect updated status
+                    MPBehavioral.Hide();
                     ScriptManager.RegisterStartupScript(this, this.GetType(),
-                      "alert",
-                      "alert('Operation Successful...');window.location ='OKRBSCAppraisalDashboardSelf.aspx';",
-                      true);
+                        "behSaveAlert",
+                        "alert('Behavioral data saved successfully!');window.location='OKRBSCAppraisalDashboardSelf.aspx';",
+                        true);
                 }
                 else
                 {
-                    AlertMessageBoxShow("Operation Failed");
+                    AlertMessageBoxShow("Operation Failed. Please try again.");
                 }
             }
+            else
+            {
+                AlertMessageBoxShow("No data to save. Please ensure competency skills are filled.");
+            }
         }
-
     }
 
     private bool ValidationBehave()
@@ -4254,24 +4313,19 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
         bool isVAlid = true;
         if (gv_AppraisalPartB.Rows.Count == 0)
         {
+            isVAlid = false;
             aShowMessage.ShowMessageBox("Appraisal Behavioral Part Required ", this);
+            return isVAlid;
         }
         for (int i = 0; i < gv_AppraisalPartB.Rows.Count; i++)
         {
-
             TextBox txtSelfScore = (TextBox)gv_AppraisalPartB.Rows[i].FindControl("SelfScore");
-
-
-
-
-            if (txtSelfScore.Text == "")
+            if (txtSelfScore == null || string.IsNullOrEmpty(txtSelfScore.Text))
             {
                 isVAlid = false;
                 aShowMessage.ShowMessageBox("Appraisal Behavioral Score Required ", this);
                 break;
             }
-
-
         }
         return isVAlid;
     }

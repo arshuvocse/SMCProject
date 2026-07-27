@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="BSCSelfFunctionalApproval.aspx.cs" Inherits="Appraisal_BSCSelfFunctionalApproval" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" CodeFile="BSCSelfFunctionalApproval.aspx.cs" Inherits="Appraisal_BSCSelfFunctionalApproval" %>
 
 <%@ Register TagPrefix="cc1" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
 <%@ Register TagPrefix="asp" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
@@ -386,24 +386,27 @@
 
    <script>
        var MValueEdit;
-       document.getElementById('funPartCheckbox').addEventListener('change', function () {
-           var buttons = document.querySelectorAll('.btn_ToggleNestedTable, .btn_RemoveRowNested, .btn_AddRowNested, .btn_Add, .btn_Remove');
-           var fields = document.querySelectorAll('.txtKPI, .txtWeightage, .txtObjectiveGoal, .txtInitiatives, .txtDeadline, .ddlBSCDimension');
+       var funPartCb = document.getElementById('funPartCheckbox');
+       if (funPartCb) {
+           funPartCb.addEventListener('change', function () {
+               var buttons = document.querySelectorAll('.btn_ToggleNestedTable, .btn_RemoveRowNested, .btn_AddRowNested, .btn_Add, .btn_Remove');
+               var fields = document.querySelectorAll('.txtKPI, .txtWeightage, .txtObjectiveGoal, .txtInitiatives, .txtDeadline, .ddlBSCDimension');
 
-           buttons.forEach(function (button) {
-               button.style.display = this.checked ? 'inline-block' : 'none';
-           }, this);
+               buttons.forEach(function (button) {
+                   button.style.display = this.checked ? 'inline-block' : 'none';
+               }, this);
 
-           fields.forEach(function (field) {
-               if (this.checked) {
-                   field.removeAttribute('readonly');
-                   field.removeAttribute('disabled');
-               } else {
-                   field.setAttribute('readonly', 'readonly');
-                   field.setAttribute('disabled', 'disabled');
-               }
-           }, this);
-       });
+               fields.forEach(function (field) {
+                   if (this.checked) {
+                       field.removeAttribute('readonly');
+                       field.removeAttribute('disabled');
+                   } else {
+                       field.setAttribute('readonly', 'readonly');
+                       field.setAttribute('disabled', 'disabled');
+                   }
+               }, this);
+           });
+       }
 
 
        $(document).ready(function () {
@@ -462,7 +465,7 @@
 
            dimensionHeader.innerHTML = (MValue === "OKR" ? "OKR Dimension" : "BSC Dimension") + redAsterisk;
            lblHead.innerHTML = (MValue === "OKR" ? "OKR Approval" : "BSC Approval");
-           $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+           $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
 
            // Call this function on relevant events, such as when a row is added, removed, or modified
@@ -667,7 +670,7 @@
                $('#gv_AppraisalFunc').append(newRow);
                updateSerialNumbers();
                const redAsterisk = '<span style="color: red;">*</span>';
-               $(".KPIHeader").text(MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk;
+               $(".KPIHeader").html((MValue === "OKR" ? "Key Results (KR) / KPI" : "KPI / Measure") + redAsterisk);
 
            });
 
@@ -979,6 +982,28 @@
            return isValid;
        }
 
+        function getQueryStringParameter(name) {
+            const urlParams = new URLSearchParams(window.location.search);
+            return urlParams.get(name);
+        }
+
+        function formatDateForInput(dateStr) {
+            if (!dateStr) return '';
+            try {
+                if (typeof dateStr === 'string' && dateStr.indexOf('/Date(') !== -1) {
+                    var match = dateStr.match(/-?\d+/);
+                    if (match) {
+                        var ms = parseInt(match[0], 10);
+                        var d = new Date(ms);
+                        return isNaN(d.getTime()) ? '' : d.toISOString().split('T')[0];
+                    }
+                }
+                var d2 = new Date(dateStr);
+                return isNaN(d2.getTime()) ? '' : d2.toISOString().split('T')[0];
+            } catch (e) {
+                return '';
+            }
+        }
 
        function submitData(actionType) {
 
@@ -1047,86 +1072,92 @@
                //};
 
                //console.log("Sending request data:", JSON.stringify(requestData, null, 2));
-               var Comments = document.getElementById('commentsTextBox').value;
-               $.ajax({
-                   type: "POST",
-                   url: "BSCSelfFunctionalApproval.aspx/SaveData",
-                   data: JSON.stringify({ FuncData: funcRowsData, PartBData: partBRowsData, actionType: actionType, Comments: Comments,Frm: 'Sup' }),
-                   contentType: "application/json; charset=utf-8",
-                   dataType: "json",
-                   success: function (response) {
-                       var resultData = response.d;
+               
+                var Comments = document.getElementById('commentsTextBox').value;
+                var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+                var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+                $.ajax({
+                    type: "POST",
+                    url: "BSCSelfFunctionalApproval.aspx/SaveData",
+                    data: JSON.stringify({ FuncData: funcRowsData, PartBData: partBRowsData, actionType: actionType, Comments: Comments, Frm: 'Sup', empInfoId: empInfoId, financialYearId: financialYearId }),
+                    contentType: "application/json; charset=utf-8",
+                    dataType: "json",
+                    success: function (response) {
+                        var resultData = response.d;
 
-                       if (resultData.Result) {
-                           //alert(resultData.Message);
-                           //window.location.href = 'BSCKPIApproval.aspx';
-                           alert('Saved successfully');
-                           window.location.href = 'BSCKPIApproval.aspx'; // Replace with your desired redirect URL
-                       } else {
-                           alert('Error: ' + resultData.Message);
-                       }
-                   },
-                   error: function (xhr, status, error) {
-                       console.error("Error:", error);
-                       alert('An error occurred: ' + error);
-                   }
-               });
+                        if (resultData.Result) {
+                            //alert(resultData.Message);
+                            //window.location.href = 'BSCKPIApproval.aspx';
+                            alert('Saved successfully');
+                            window.location.href = 'BSCKPIApproval.aspx'; // Replace with your desired redirect URL
+                        } else {
+                            alert('Error: ' + resultData.Message);
+                        }
+                    },
+                    error: function (xhr, status, error) {
+                        console.error("Error:", error);
+                        alert('An error occurred: ' + error);
+                    }
+                });
 
-           }
+            }
 
-       }
+        }
 
 
 
-       function EmployeeInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetEmpinfo",
-               data: JSON.stringify({}),
-               contentType: "application/json; charset=utf-8",
-               dataType: "json",
-               success: function (response) {
-                   var data = response.d;
+        function EmployeeInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCSelfFunctionalApproval.aspx/GetEmpinfo",
+                data: JSON.stringify({ empInfoId: empInfoId }),
+                contentType: "application/json; charset=utf-8",
+                dataType: "json",
+                success: function (response) {
+                    var data = response.d;
 
-                   // Populate the labels with the data
-                   $('#lblEmpId').text(data.EmpMasterCode);
-                   $('#lblEmployeeName').text(data.EmpName);
-                   $('#comNameLabel').text(data.CompanyName);
-                   $('#divisionNameLabel').text(data.DivisionName);
-                   $('#divWingNameLabel').text(data.DivisionWingName);
-                   $('#deptNameLabel').text(data.DepartmentName);
-                   $('#secNameLabel').text(data.SectionName);
-                   $('#subSectionLabel').text(data.SubSectionName);
-                   $('#desigNameLabel').text(data.Designation);
-                   $('#joiningDateLabel').text(data.DateOfJoin);
-                 
-                   $('#LocationLabel').text(data.SalaryLocation);
-                   $('#lblPlace').text(data.Location);
+                    // Populate the labels with the data
+                    $('#lblEmpId').text(data.EmpMasterCode);
+                    $('#lblEmployeeName').text(data.EmpName);
+                    $('#comNameLabel').text(data.CompanyName);
+                    $('#divisionNameLabel').text(data.DivisionName);
+                    $('#divWingNameLabel').text(data.DivisionWingName);
+                    $('#deptNameLabel').text(data.DepartmentName);
+                    $('#secNameLabel').text(data.SectionName);
+                    $('#subSectionLabel').text(data.SubSectionName);
+                    $('#desigNameLabel').text(data.Designation);
+                    $('#joiningDateLabel').text(data.DateOfJoin);
+                  
+                    $('#LocationLabel').text(data.SalaryLocation);
+                    $('#lblPlace').text(data.Location);
 
-                   $('#ReportingLabel').text(data.ReportingToName);
+                    $('#ReportingLabel').text(data.ReportingToName);
 
-                   // Hidden Fields or other elements
-                   $('#HFCompanyId').val(data.CompanyId);
-                   $('#comIdHiddenField').val(data.CompanyId);
-                   $('#divitionIdHiddenField').val(data.DivisionId);
-                   $('#divWingIdHiddenField').val(data.DivisionWingId);
-                   $('#deptIdHiddenField').val(data.DepartmentId);
-                   $('#secIdHiddenField').val(data.SectionId);
-                   $('#subSectionHiddenField').val(data.SubSectionId);
-                   $('#desigIdHiddenField').val(data.DesignationId);
-                   $('#id_Empid').val(data.EmpInfoId);
-               },
-               error: function (error) {
-                   console.error("Error:", error);
-               }
-           });
+                    // Hidden Fields or other elements
+                    $('#HFCompanyId').val(data.CompanyId);
+                    $('#comIdHiddenField').val(data.CompanyId);
+                    $('#divitionIdHiddenField').val(data.DivisionId);
+                    $('#divWingIdHiddenField').val(data.DivisionWingId);
+                    $('#deptIdHiddenField').val(data.DepartmentId);
+                    $('#secIdHiddenField').val(data.SectionId);
+                    $('#subSectionHiddenField').val(data.SubSectionId);
+                    $('#desigIdHiddenField').val(data.DesignationId);
+                    $('#id_Empid').val(data.EmpInfoId);
+                },
+                error: function (error) {
+                    console.error("Error:", error);
+                }
+            });
 
-       }
-       function KPIFuncInfo() {
-           $.ajax({
-               type: "POST",
-               url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
-               data: JSON.stringify({}),
+        }
+        function KPIFuncInfo() {
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+            $.ajax({
+                type: "POST",
+                url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
+                data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
@@ -1148,13 +1179,13 @@
                                var existingObjectiveGoal = $(this).find('.txtObjectiveGoal').val();
 
                                if (existingDimension === item.Dimension && existingObjectiveGoal === item.ObjectiveGoal) {
-                                   var deadlineDate = item.Deadline ? new Date(parseInt(item.Deadline.replace(/\/Date\((\d+)\)\//, '$1'))) : null;
+                                   var deadlineDateStr = formatDateForInput(item.Deadline);
                                    var newNestedRow = `
                                 <tr>
                                     <td><textarea rows="3" class="form-control txtKPI" readonly>${item.KPIMeasure}</textarea></td>
                                     <td><input type="decimal" oninput="validateNumericInput(this)" class="form-control form-control-sm txtWeightage" value="${item.KpiWeight}" readonly /></td>
                                     <td><textarea rows="3" class="form-control txtInitiatives" readonly>${item.Initiatives}</textarea></td>
-                                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDate ? deadlineDate.toISOString().split('T')[0] : ""}" readonly /></td>
+                                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDateStr}" readonly /></td>
                                     <td>
                                         <button type="button" style="display:none" class="btn btn-danger btn-sm btn_RemoveRowNested"><i class="fa fa-trash"></i>&nbsp;</button>
                                     </td>
@@ -1172,7 +1203,7 @@
                            });
 
                            if (!isMatched) {
-                               var deadlineDate = item.Deadline ? new Date(parseInt(item.Deadline.replace(/\/Date\((\d+)\)\//, '$1'))) : null;
+                               var deadlineDateStr = formatDateForInput(item.Deadline);
 
                                var newRow = `
                             <tr>
@@ -1206,7 +1237,7 @@
                                                     <td><textarea rows="3" class="form-control txtKPI" readonly>${item.KPIMeasure}</textarea></td>
                                                     <td><input type="decimal" oninput="validateNumericInput(this)" class="form-control form-control-sm txtWeightage" value="${item.KpiWeight}" readonly /></td>
                                                     <td><textarea rows="3" class="form-control txtInitiatives" readonly>${item.Initiatives}</textarea></td>
-                                                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDate ? deadlineDate.toISOString().split('T')[0] : ""}" readonly /></td>
+                                                    <td><input type="date" class="form-control form-control-sm txtDeadline" value="${deadlineDateStr}" readonly /></td>
                                                     <td><button style="display:none" class="btn btn-danger btn-sm btn_RemoveRowNested"><i class="fa fa-trash"></i>&nbsp;</button></td>
                                                 </tr>
                                             </tbody>
@@ -1391,28 +1422,25 @@
 
        // Function to fetch and populate data
        function PartBFuncInfo() {
+           var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+           var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
            $.ajax({
                type: "POST",
                url: "BSCSelfFunctionalApproval.aspx/GetPartBDataList", // Update this URL to your actual web service
-               data: JSON.stringify({}),
+               data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
                    var data = response.d; // Assuming response.d contains the data
 
                    var tbody = $("#gv_AppraisalPartB");
-                   if (Array.isArray(data)) {
-                       data.forEach(function (item, index) {
-                           tbody.empty(); // Clear the table body
-                       })
-                   } // Clear the table body
+                   tbody.empty(); // Clear the table body
 
                    if (Array.isArray(data)) {
                        data.forEach(function (item, index) {
                            var newRow = createNewRow(index, item);
                            tbody.append(newRow);
                        });
-
 
                    } else {
                        console.error("Data is not an array:", data);
@@ -1431,21 +1459,19 @@
 
 
        function fetchApprovalData() {
+           var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+           var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
            $.ajax({
                type: "POST",
                url: "BSCSelfFunctionalApproval.aspx/GetApprovalDataList", // Update this URL to your actual web service
-               data: JSON.stringify({}),
+               data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                contentType: "application/json; charset=utf-8",
                dataType: "json",
                success: function (response) {
                    var data = response.d; // Assuming response.d contains the data
 
                    var tbody = $("#approvalStatusList");
-                   if (Array.isArray(data)) {
-                       data.forEach(function (item, index) {
-                           tbody.empty(); // Clear the table body
-                       })
-                   } // Clear the table body ${index + 1}
+                   tbody.empty(); // Clear the table body ONCE
 
                    if (Array.isArray(data)) {
                        data.forEach(function (item, index) {
@@ -1458,8 +1484,6 @@
                                '</tr>';
                            tbody.append(row);
                        });
-
-
                    } else {
                        console.error("Data is not an array:", data);
                    }
@@ -1666,16 +1690,20 @@
            // If both validations pass, proceed with data submission
            if (isPartAValid && isPartBValid) {
 
-           // Get the values from the fields
-           var comments = document.getElementById('commentsTextBox').value;
-           var approvalStatus = document.querySelector('input[name="approvalStatus"]:checked');
-           var approvalStatusValue = approvalStatus ? approvalStatus.value : '';
+            // Get the values from the fields
+            var comments = document.getElementById('commentsTextBox').value;
+            var approvalStatus = document.querySelector('input[name="approvalStatus"]:checked');
+            var approvalStatusValue = approvalStatus ? approvalStatus.value : '';
+            var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
+            var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
 
-           // Prepare data for the AJAX call
-           var data = {
-               comments: comments,
-               approvalStatus: approvalStatusValue
-           };
+            // Prepare data for the AJAX call
+            var data = {
+                comments: comments,
+                approvalStatus: approvalStatusValue,
+                empInfoId: empInfoId,
+                financialYearId: financialYearId
+            };
 
            // Perform the AJAX call
            fetch('BSCSelfFunctionalApproval.aspx/SaveInfo', {
