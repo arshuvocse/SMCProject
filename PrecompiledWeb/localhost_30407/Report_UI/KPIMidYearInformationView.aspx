@@ -1,4 +1,4 @@
-<%@ page language="C#" autoeventwireup="true" inherits="Report_UI_KPIMidYearInformationView, App_Web_j3lpodcc" %>
+<%@ page language="C#" autoeventwireup="true" inherits="Report_UI_KPIMidYearInformationView, App_Web_vdajllum" %>
 <%@ Register TagPrefix="CR" Namespace="CrystalDecisions.Web" Assembly="CrystalDecisions.Web, Version=13.0.2000.0, Culture=neutral, PublicKeyToken=692fbea5521e1304" %>
 
 <!DOCTYPE html>

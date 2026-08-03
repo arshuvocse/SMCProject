@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Mail;
+using System.Transactions;
 using System.Web;
 using System.Web.Script.Services;
 using System.Web.UI;
@@ -189,7 +190,7 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
                     ddlCategory_OnSelectedIndexChanged(null, null);
                     ddlSubCommittee.SelectedValue = dtMaster.Rows[0]["SubCommitteeId"].ToString();
 
-                    txtMeetingpurpose.Text = dtMaster.Rows[0]["MeetingPurpose"].ToString();
+                    txtMeetingNo.Text = dtMaster.Rows[0]["MeetingNo"].ToString();
                     //ddlClassification.SelectedValue = dtMaster.Rows[0]["Classification"].ToString();
 
                     try
@@ -288,17 +289,49 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
 
                     }
 
+                    // Restore the exact mail list/body/checkbox that was saved with this meeting,
+                    // overriding the ddlCompany_OnSelectedIndexChanged company-wise default above —
+                    // so edit mode shows what was actually sent, not a freshly recomputed default.
+                    if (dtMaster.Columns.Contains("MailAddress") && dtMaster.Rows[0]["MailAddress"] != DBNull.Value)
+                    {
+                        txtMailAddress.Text = dtMaster.Rows[0]["MailAddress"].ToString();
+                    }
 
+                    if (dtMaster.Columns.Contains("MailBody") && dtMaster.Rows[0]["MailBody"] != DBNull.Value)
+                    {
+                        txtMailBody.Text = dtMaster.Rows[0]["MailBody"].ToString();
+                    }
 
+                    if (dtMaster.Columns.Contains("IsSendMail") && dtMaster.Rows[0]["IsSendMail"] != DBNull.Value)
+                    {
+                        chkSendMail.Checked = Convert.ToBoolean(dtMaster.Rows[0]["IsSendMail"]);
+                    }
 
                 }
 
                 DataTable dtDoc = AMeetingEntryDal.GetDocDataById(id_mastetID.Value);
                 if (dtDoc.Rows.Count > 0)
                 {
-                    string docJson = JsonConvert.SerializeObject(dtDoc);
+                    // A meeting can carry both Notice and Minutes documents, so split the
+                    // saved rows by DocType and hydrate each panel's grid independently.
+                    DataTable dtNoticeDocs = dtDoc.Clone();
+                    DataTable dtMinutesDocs = dtDoc.Clone();
+                    foreach (DataRow row in dtDoc.Rows)
+                    {
+                        if (dtDoc.Columns.Contains("DocType") && row["DocType"].ToString() == "Minutes")
+                        {
+                            dtMinutesDocs.ImportRow(row);
+                        }
+                        else
+                        {
+                            dtNoticeDocs.ImportRow(row);
+                        }
+                    }
+
+                    string noticeDocJson = JsonConvert.SerializeObject(dtNoticeDocs);
+                    string minutesDocJson = JsonConvert.SerializeObject(dtMinutesDocs);
                     ScriptManager.RegisterStartupScript(this, this.GetType(), "GridDoc_Hydrate",
-                        "MeetingGridDoc.hydrate(" + docJson + ");", true);
+                        "MeetingGridDoc.hydrate(" + noticeDocJson + "); MeetingGridDocMin.hydrate(" + minutesDocJson + ");", true);
                 }
 
                 DataTable MeetingInfoDetail = AMeetingEntryDal.GetMeetingInfoDetailByIdEmp(id_mastetID.Value);
@@ -547,17 +580,11 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
             gv.HeaderRow.TableSection = TableRowSection.TableHeader;
         }
     }
-    private bool docVali()
+    private bool docVali(HiddenField docFile)
     {
-        if (hfDocFile.Value == "")
+        if (docFile.Value == "")
         {
             aShowMessage.ShowMessageBox("Please Upload a Document", this);
-
-            return false;
-        }
-        if (txtSummaryNote.Text == "")
-        {
-            aShowMessage.ShowMessageBox("Please Enter Summary Note ", this);
 
             return false;
         }
@@ -567,33 +594,43 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
 
     protected void brnAddDoc_OnClick(object sender, EventArgs e)
     {
-        if (docVali())
+        AddDocRow(hfDocFile, hfDocFileName, HyperLink2, "Notice", "MeetingGridDoc");
+    }
+
+    protected void brnAddDocMin_OnClick(object sender, EventArgs e)
+    {
+        AddDocRow(hfDocFileMin, hfDocFileNameMin, HyperLink2Min, "Minutes", "MeetingGridDocMin");
+    }
+
+    private void AddDocRow(HiddenField docFile, HiddenField docFileName, HyperLink downloadLink, string docType, string clientGridVar)
+    {
+        if (docVali(docFile))
         {
-            string extractedText = ExtractUploadedDocumentText();
+            string extractedText = ExtractUploadedDocumentText(docFile);
 
             var docRow = new
             {
-                DocumentLink = "../UploadMeetingDocument/" + hfDocFile.Value,
-                FileName = hfDocFileName.Value,
-                DocumentNote = txtSummaryNote.Text.Trim(),
-                ExtractedText = extractedText
+                DocumentLink = "../UploadMeetingDocument/" + docFile.Value,
+                FileName = docFileName.Value,
+                DocumentNote = (string)null,
+                ExtractedText = extractedText,
+                DocType = docType
             };
 
             string json = JsonConvert.SerializeObject(docRow);
             ScriptManager.RegisterStartupScript(this, this.GetType(), "GridDoc_Add_" + Guid.NewGuid().ToString("N"),
-                "MeetingGridDoc.addRow(" + json + ");", true);
+                clientGridVar + ".addRow(" + json + ");", true);
 
-            txtSummaryNote.Text = string.Empty;
-            HyperLink2.NavigateUrl = "";
-            hfDocFile.Value = "";
+            downloadLink.NavigateUrl = "";
+            docFile.Value = "";
         }
     }
 
-    private string ExtractUploadedDocumentText()
+    private string ExtractUploadedDocumentText(HiddenField docFile)
     {
         try
         {
-            string filePath = Server.MapPath("~/UploadMeetingDocument/" + Path.GetFileName(hfDocFile.Value));
+            string filePath = Server.MapPath("~/UploadMeetingDocument/" + Path.GetFileName(docFile.Value));
             string tessDataPath = Server.MapPath("~/App_Data/tessdata");
             return AttachmentOcrService.ExtractText(filePath, tessDataPath);
         }
@@ -606,19 +643,29 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
 
     protected void btnDocUp_OnClick(object sender, EventArgs e)
     {
-        if (FUDocument.HasFile)
+        UploadDoc(FUDocument, HyperLink2);
+    }
+
+    protected void btnDocUpMin_OnClick(object sender, EventArgs e)
+    {
+        UploadDoc(FUDocumentMin, HyperLink2Min);
+    }
+
+    private void UploadDoc(FileUpload fileUpload, HyperLink downloadLink)
+    {
+        if (fileUpload.HasFile)
         {
-            string _fileExt = System.IO.Path.GetExtension(FUDocument.FileName);
-            string AdsFile = "Meeting_Mis_DOC_" + Guid.NewGuid().ToString() + Path.GetExtension(FUDocument.FileName);
+            string _fileExt = System.IO.Path.GetExtension(fileUpload.FileName);
+            string AdsFile = "Meeting_Mis_DOC_" + Guid.NewGuid().ToString() + Path.GetExtension(fileUpload.FileName);
             //  fileName = guid.ToString() + imageFileUpload.FileName;
-            FUDocument.SaveAs(Server.MapPath("../UploadImg/") + AdsFile);
-            HyperLink2.NavigateUrl = "../UploadImg/" + AdsFile;
-            HyperLink2.Text = "Uploaded Successfully";
+            fileUpload.SaveAs(Server.MapPath("../UploadImg/") + AdsFile);
+            downloadLink.NavigateUrl = "../UploadImg/" + AdsFile;
+            downloadLink.Text = "Uploaded Successfully";
         }
         else
         {
-            HyperLink2.NavigateUrl = "";
-        //    HyperLink2.Text = "No File Uploaded";
+            downloadLink.NavigateUrl = "";
+        //    downloadLink.Text = "No File Uploaded";
         }
     }
     private bool AddMemberValidation()
@@ -1163,6 +1210,8 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
             // Reload member list based on the new company selection
             DataTable jobCreationInfos = AMeetingEntryDal.GetEmpMemberInfoByCategory(ddlCompany.SelectedValue);
             EmitGridBJson(jobCreationInfos);
+
+            PopulateMailAddressForCompany(ddlCompany.SelectedValue);
 
             // Preserve the Add Employees rows across this postback by re-emitting GridA
             // from the hidden field the JS serialised before the form submitted.
@@ -1879,6 +1928,14 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
             return false;
         }
 
+        int meetingNoValue;
+        if (string.IsNullOrWhiteSpace(txtMeetingNo.Text) || !int.TryParse(txtMeetingNo.Text.Trim(), out meetingNoValue))
+        {
+            aShowMessage.ShowMessageBox("please fill out a valid Board Meeting Number", this);
+            txtMeetingNo.Focus();
+            return false;
+        }
+
         if (ddlCategory.SelectedIndex <= 0 || string.IsNullOrWhiteSpace(ddlCategory.SelectedValue) || ddlCategory.SelectedValue == "-1")
         {
             aShowMessage.ShowMessageBox("please fill out Meeting Category", this);
@@ -1891,13 +1948,6 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
         {
             aShowMessage.ShowMessageBox("please fill out Sub-Committee Name", this);
             ddlSubCommittee.Focus();
-            return false;
-        }
-
-        if (txtMeetingpurpose.Text == "")
-        {
-            aShowMessage.ShowMessageBox("please fill out Meeting Note", this);
-            txtMeetingpurpose.Focus();
             return false;
         }
 
@@ -2117,7 +2167,6 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
 
                 MasterSearch = MasterSearch + txtTitle.Text.Trim() + " "
                                +
-                               txtMeetingpurpose.Text.Trim() + " " +
                                classfic + " "
                                + txtMeetingDate.Text.Trim() + " " + txtStartTime.Text.Trim() + "" +
                                " " + txtEndTime.Text.Trim();
@@ -2125,7 +2174,8 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
 
                 aMaster.CategoryID = Convert.ToInt32(ddlCategory.SelectedIndex > 0 ? ddlCategory.SelectedValue : null);
 
-                aMaster.MeetingPurpose = txtMeetingpurpose.Text.Trim();
+                aMaster.MeetingPurpose = null;
+                aMaster.MeetingNo = txtMeetingNo.Text.Trim();
                 aMaster.Classification = null; // ddlClassification.SelectedIndex > 0 ? ddlClassification.SelectedValue : null;
                 aMaster.MeetingDate = string.IsNullOrEmpty(txtMeetingDate.Text)
                     ? (DateTime?) null
@@ -2194,6 +2244,10 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
                 KeySearch = MasterSearch + " " + MemberSearch + " " + DocumentSearch + " " + AgendaSearch;
                 aMaster.KeySearch = KeySearch;
 
+                aMaster.MailAddress = string.IsNullOrWhiteSpace(txtMailAddress.Text) ? null : txtMailAddress.Text.Trim();
+                aMaster.MailBody = string.IsNullOrWhiteSpace(txtMailBody.Text) ? null : txtMailBody.Text;
+                aMaster.IsSendMail = chkSendMail.Checked;
+
 
 
 
@@ -2244,110 +2298,121 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
                   
                 }
                 bool result = false;
-                int pk = AMeetingEntryDal.SaveMaster(aMaster, Session["UserId"].ToString());
+                int pk = 0;
 
-
-                if (pk > 0)
+                try
                 {
-
-                    result = true;
-                    AMeetingEntryDal.SaveDetails(MeetingInfoDetailList, pk, 0);
-                    AMeetingEntryDal.SaveDetails(MeetingInfoDetailList2, pk,1);
-                    AMeetingEntryDal.SaveRoutingPathDetails(RoutingPath, pk);
-                    AMeetingEntryDal.SaveDocumentDetails(DocList, pk);
-                    AMeetingEntryDal.SaveAgendaDetails(AgendaList, pk);
-
-
-                    if (gv_ApprovalPathDetail.Rows.Count > 0)
+                    using (var scope = new System.Transactions.TransactionScope())
                     {
+                        pk = AMeetingEntryDal.SaveMaster(aMaster, Session["UserId"].ToString());
 
-
-                        try
+                        if (pk > 0)
                         {
-                            if (Session["EmpInfoId"].ToString() != "")
-                            {
 
-                                if (acst != "Drafted")
+                            result = true;
+                            AMeetingEntryDal.SaveDetails(MeetingInfoDetailList, pk, 0);
+                            AMeetingEntryDal.SaveDetails(MeetingInfoDetailList2, pk, 1);
+                            AMeetingEntryDal.SaveRoutingPathDetails(RoutingPath, pk);
+                            AMeetingEntryDal.SaveDocumentDetails(DocList, pk);
+                            AMeetingEntryDal.SaveAgendaDetails(AgendaList, pk);
+
+
+                            if (gv_ApprovalPathDetail.Rows.Count > 0)
+                            {
+                                if (Session["EmpInfoId"].ToString() != "")
                                 {
 
-
-                                    //del Log
-                                    if (aMaster.MeetingInfoID > 0)
-                                    {
-                                        bool status = AMeetingEntryDal.AuditTrailLogById(pk.ToString(), "Edit");
-                                    }
-                                    else
-                                    {
-                                        bool status = AMeetingEntryDal.AuditTrailLogById(pk.ToString(), "Initial");
-
-                                    }
-
-
-                                    if (gv_ApprovalPathDetail.Rows.Count > 0)
+                                    if (acst != "Drafted")
                                     {
 
-                                        MeetingInfoAppLogIdDAO appLogDaoa = new MeetingInfoAppLogIdDAO();
 
-                                        appLogDaoa.ActionStatus = "Drafted";
-                                        appLogDaoa.ApprovedDate = DateTime.Now;
-                                        appLogDaoa.ApprovedBy = Convert.ToInt32(Session["UserId"].ToString());
-                                        appLogDaoa.PreEmpInfoId = Convert.ToInt32(0);
-                                        appLogDaoa.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString());
-                                        appLogDaoa.MeetingInfoID = pk;
-
-                                        appLogDaoa.Comments = "";
-
-
-                                        int idd = AMeetingEntryDal.SavAppLog(appLogDaoa);
-
-
-                                        //DataTable dtempdata =
-                                        //    AMAsterDal.GetEmpRoutingPath(pk.ToString());
-                                        MeetingInfoAppLogIdDAO appLogDao = new MeetingInfoAppLogIdDAO();
+                                        //del Log
+                                        if (aMaster.MeetingInfoID > 0)
                                         {
-
-
-
-                                            appLogDao.ActionStatus = "Initiator";
-                                            appLogDao.ApprovedDate = DateTime.Now;
-                                            appLogDao.ApprovedBy = Convert.ToInt32(Session["UserId"].ToString());
-                                            appLogDao.PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString());
-                                            appLogDao.ForEmpInfoId = Convert.ToInt32(_RefEmpId);
-                                            appLogDao.MeetingInfoID = pk;
-
-                                            appLogDao.Comments = "";
-
+                                            bool status = AMeetingEntryDal.AuditTrailLogById(pk.ToString(), "Edit");
+                                        }
+                                        else
+                                        {
+                                            bool status = AMeetingEntryDal.AuditTrailLogById(pk.ToString(), "Initial");
 
                                         }
-                                        ;
-                                        int iddddd = AMeetingEntryDal.SavAppLog(appLogDao);
-                                        //                            SenMailForApprved(appLogDao.ForEmpInfoId, " Increment Approval ", @"  <br/> Dear Sir, <br/>
-                                        //An Increment is waiting for your approval. <br/><br/>
-                                        // please login for the details from the below link.<br/><br/>   http://182.160.103.234:8088/
-                                        //");
 
+
+                                        if (gv_ApprovalPathDetail.Rows.Count > 0)
+                                        {
+
+                                            MeetingInfoAppLogIdDAO appLogDaoa = new MeetingInfoAppLogIdDAO();
+
+                                            appLogDaoa.ActionStatus = "Drafted";
+                                            appLogDaoa.ApprovedDate = DateTime.Now;
+                                            appLogDaoa.ApprovedBy = Convert.ToInt32(Session["UserId"].ToString());
+                                            appLogDaoa.PreEmpInfoId = Convert.ToInt32(0);
+                                            appLogDaoa.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString());
+                                            appLogDaoa.MeetingInfoID = pk;
+
+                                            appLogDaoa.Comments = "";
+
+
+                                            int idd = AMeetingEntryDal.SavAppLog(appLogDaoa);
+
+
+                                            //DataTable dtempdata =
+                                            //    AMAsterDal.GetEmpRoutingPath(pk.ToString());
+                                            MeetingInfoAppLogIdDAO appLogDao = new MeetingInfoAppLogIdDAO();
+                                            {
+
+
+
+                                                appLogDao.ActionStatus = "Initiator";
+                                                appLogDao.ApprovedDate = DateTime.Now;
+                                                appLogDao.ApprovedBy = Convert.ToInt32(Session["UserId"].ToString());
+                                                appLogDao.PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString());
+                                                appLogDao.ForEmpInfoId = Convert.ToInt32(_RefEmpId);
+                                                appLogDao.MeetingInfoID = pk;
+
+                                                appLogDao.Comments = "";
+
+
+                                            }
+                                            ;
+                                            int iddddd = AMeetingEntryDal.SavAppLog(appLogDao);
+                                            //                            SenMailForApprved(appLogDao.ForEmpInfoId, " Increment Approval ", @"  <br/> Dear Sir, <br/>
+                                            //An Increment is waiting for your approval. <br/><br/>
+                                            // please login for the details from the below link.<br/><br/>   http://182.160.103.234:8088/
+                                            //");
+
+                                        }
                                     }
                                 }
                             }
+
+
                         }
-                        catch (Exception)
+                        else
                         {
-
-                            //throw;
+                            result = false;
                         }
 
+                        if (result)
+                        {
+                            scope.Complete();
+                        }
                     }
-
-
                 }
-
-                else
+                catch (Exception ex)
                 {
+                    System.Diagnostics.Trace.TraceError("Meeting save transaction failed: " + ex);
                     result = false;
                 }
 
                 if (result == true)
                 {
+                    if (chkSendMail.Checked)
+                    {
+                        string mailSubject = (rbEntryType.SelectedValue == "Minutes" ? "Meeting Minutes: " : "Meeting Notice: ") + txtTitle.Text;
+                        SendMailToAddress(txtMailAddress.Text, mailSubject, txtMailBody.Text);
+                    }
+
                     ScriptManager.RegisterStartupScript(this, this.GetType(),
                         "alert",
                         "alert('Operation Successful...');window.location ='MeetingEntry.aspx';",
@@ -2451,6 +2516,99 @@ public partial class MeetingMinors_MeetingEntry : System.Web.UI.Page
 
 
         return true;
+    }
+
+    // Company-wise member emails, same filter MemberInformationView.aspx uses (loadMember(criteria)
+    // with a parameterized CompanyId), so txtMailAddress can be auto-filled per selected company
+    // while still staying a free-text, comma-separated field the user can edit further.
+    private string GetCompanyMemberEmails(string companyId)
+    {
+        int companyIdInt;
+        if (!int.TryParse(companyId, out companyIdInt))
+            return string.Empty;
+
+        DataTable dt = aMinors.loadMember(new MemberInformationSearchCriteria { CompanyId = companyIdInt });
+        if (dt == null || !dt.Columns.Contains("Email"))
+            return string.Empty;
+
+        var emails = dt.AsEnumerable()
+            .Select(row => row["Email"] == DBNull.Value ? string.Empty : row["Email"].ToString().Trim())
+            .Where(email => !string.IsNullOrWhiteSpace(email));
+
+        return string.Join(", ", emails.Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private void PopulateMailAddressForCompany(string companyId)
+    {
+        var addresses = new List<string>();
+
+        string userEmail = GetOfficialEmailForCurrentUser();
+        if (!string.IsNullOrWhiteSpace(userEmail))
+            addresses.Add(userEmail);
+
+        string memberEmails = GetCompanyMemberEmails(companyId);
+        if (!string.IsNullOrWhiteSpace(memberEmails))
+            addresses.AddRange(memberEmails.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(e => e.Trim()));
+
+        txtMailAddress.Text = string.Join(", ", addresses.Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private string GetOfficialEmailForCurrentUser()
+    {
+        if (Session["EmpInfoId"] == null || string.IsNullOrWhiteSpace(Session["EmpInfoId"].ToString()))
+            return string.Empty;
+
+        int empInfoId;
+        if (!int.TryParse(Session["EmpInfoId"].ToString(), out empInfoId))
+            return string.Empty;
+
+        using (var db = new HRIS_SMCEntities())
+        {
+            var emp = (from t in db.tblEmpGeneralInfoes
+                       where t.EmpInfoId == empInfoId
+                       select t).FirstOrDefault();
+
+            return emp != null ? (emp.OfficialEmail ?? string.Empty) : string.Empty;
+        }
+    }
+
+    private static void SendMailToAddress(string toAddress, string mSubject, string mBody)
+    {
+        if (string.IsNullOrWhiteSpace(toAddress))
+            return;
+
+        try
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+
+            using (SmtpClient smtpClient = new SmtpClient("shuvosmtp.office365.com", 587))
+            {
+                smtpClient.EnableSsl = true;
+                smtpClient.DeliveryMethod = SmtpDeliveryMethod.Network;
+                smtpClient.UseDefaultCredentials = false;
+                smtpClient.Credentials = new NetworkCredential("shuvono-reply@smc-bd.org", "vfwzmbxprdmqhhln");
+                smtpClient.Timeout = 20000;
+
+                using (MailMessage mailMessage = new MailMessage())
+                {
+                    mailMessage.From = new MailAddress("shuvono-reply@smc-bd.org");
+                    mailMessage.To.Add(toAddress);
+                    mailMessage.Subject = mSubject;
+                    mailMessage.Body =
+                        "<div style='background-color: #DFF0D8; border-style: solid; border-color: #39B3D7; color: black; padding: 25px; border-radius: 15px 50px 30px 5px;'> <br/>" +
+                        WebUtility.HtmlDecode(mBody)
+                        +
+                        "</div>";
+                    mailMessage.IsBodyHtml = true;
+
+                    smtpClient.Send(mailMessage);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Meeting entry notification mail failed: " + ex);
+        }
     }
 
     protected void editButton_OnClick(object sender, EventArgs e)

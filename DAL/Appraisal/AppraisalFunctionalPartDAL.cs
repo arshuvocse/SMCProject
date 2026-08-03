@@ -831,6 +831,224 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
             }
         }
 
+        /// <summary>
+        /// Saves the appraisal master, functional-detail rows, behavioral-part rows, optional approval-log rows and
+        /// an optional contractual status update under a single SqlConnection/SqlTransaction, so any failure rolls
+        /// back every change made by this call. Returns the AppraisalSelfMasterId on success; throws on failure
+        /// (the transaction is rolled back before the exception is rethrown).
+        /// </summary>
+        public int SaveAppraisalSelfTransactional(
+            AppraisalMaster aMaster,
+            string user,
+            List<AppraisalFunctionalArea> functional,
+            List<AppraisalBehaveArea> behavioral,
+            List<AppraisalSelfAppLogDAO> appLogs,
+            string contracturalActionStatus)
+        {
+            using (SqlConnection connection = new SqlConnection(DAL.MAIN_FUNCTION.DB_Connection.GenerateString(DataBase.H)))
+            {
+                connection.Open();
+                using (SqlTransaction transaction = connection.BeginTransaction())
+                {
+                    try
+                    {
+                        int masterId = SaveMasterTx(connection, transaction, aMaster, user);
+                        if (masterId <= 0)
+                        {
+                            throw new InvalidOperationException("Failed to save appraisal master record.");
+                        }
+
+                        if (functional != null)
+                        {
+                            SaveFunctionalDetailsTx(connection, transaction, functional, masterId);
+                        }
+
+                        if (behavioral != null && behavioral.Count > 0)
+                        {
+                            SaveBehavioralDetailsTx(connection, transaction, behavioral, masterId);
+                        }
+
+                        if (appLogs != null)
+                        {
+                            foreach (var log in appLogs)
+                            {
+                                log.AppraisalSelfMasterId = masterId;
+                                SaveEmpAppLogTx(connection, transaction, log);
+                            }
+                        }
+
+                        if (!string.IsNullOrEmpty(contracturalActionStatus))
+                        {
+                            UpdateContracturalTx(connection, transaction, masterId, contracturalActionStatus);
+                        }
+
+                        transaction.Commit();
+                        return masterId;
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        private int SaveMasterTx(SqlConnection connection, SqlTransaction transaction, AppraisalMaster aMaster, string user)
+        {
+            if (aMaster.AppraisalMasterId > 0)
+            {
+                string query = @"update tblAppraisalSelfMaster set FinancialYearId =@FinancialYearId  , EmpInfoId =@EmpInfoId  , UpdateBy =@UpdateBy  , UpdateDate =@UpdateDate,ActionStatus =@ActionStatus  where AppraisalSelfMasterId=@AppraisalSelfMasterId";
+                using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+                {
+                    cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", aMaster.AppraisalMasterId);
+                    cmd.Parameters.AddWithValue("@EmpInfoId", aMaster.EmpInfoId);
+                    cmd.Parameters.AddWithValue("@FinancialYearId", aMaster.FinancialYearId);
+                    cmd.Parameters.AddWithValue("@UpdateBy", user);
+                    cmd.Parameters.AddWithValue("@ActionStatus", "Drafted");
+                    cmd.Parameters.AddWithValue("@UpdateDate", DateTime.Now);
+                    int rows = cmd.ExecuteNonQuery();
+                    return rows > 0 ? aMaster.AppraisalMasterId : 0;
+                }
+            }
+            else
+            {
+                string query = @"Insert into tblAppraisalSelfMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,ActionStatus,FYDes_Self ) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@ActionStatus, (SELECT FinancialYearDesc
+                     FROM dbo.tblFinancialYear
+                     WHERE FinancialYearId =@FinancialYearId)); SELECT CAST(SCOPE_IDENTITY() AS int)";
+                using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+                {
+                    cmd.Parameters.AddWithValue("@EmpInfoId", aMaster.EmpInfoId);
+                    cmd.Parameters.AddWithValue("@FinancialYearId", aMaster.FinancialYearId);
+                    cmd.Parameters.AddWithValue("@EntryBy", user);
+                    cmd.Parameters.AddWithValue("@ActionStatus", "Drafted");
+                    cmd.Parameters.AddWithValue("@EntryDate", DateTime.Now);
+                    object result = cmd.ExecuteScalar();
+                    return result != null && result != DBNull.Value ? Convert.ToInt32(result) : 0;
+                }
+            }
+        }
+
+        private void SaveFunctionalDetailsTx(SqlConnection connection, SqlTransaction transaction, List<AppraisalFunctionalArea> aList, int masterId)
+        {
+            string queryDel = @"Delete from tblAppraisalSelfFuncArea where AppraisalSelfMasterId = @AppraisalSelfMasterId";
+            using (SqlCommand cmd = new SqlCommand(queryDel, connection, transaction))
+            {
+                cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", masterId);
+                cmd.ExecuteNonQuery();
+            }
+
+            foreach (var item in aList)
+            {
+                string query = @"insert into tblAppraisalSelfFuncArea(AppraisalSelfMasterId, KpiInfo, KpiWeight, Deadline, MidYearStatus,  SelfMark, Target,KpiWeightPer,TargetPer,IsActive) values(@AppraisalSelfMasterId, @KpiInfo, @KpiWeight, @Deadline, @MidYearStatus,  @SelfMark, @Target,@KpiWeightPer,@TargetPer,@IsActive)";
+                using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+                {
+                    cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", masterId);
+                    cmd.Parameters.AddWithValue("@KpiInfo", (object)item.KpiInfo ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@Deadline", item.Deadline);
+                    cmd.Parameters.AddWithValue("@KpiWeight", item.KpiWeight);
+                    cmd.Parameters.AddWithValue("@KpiWeightPer", item.KpiWeightPer);
+                    cmd.Parameters.AddWithValue("@MidYearStatus", (object)item.MidYearStatus ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@SelfMark", item.SupervisorMark);
+                    cmd.Parameters.AddWithValue("@IsActive", item.IsActive);
+                    cmd.Parameters.AddWithValue("@Target", item.Target);
+                    cmd.Parameters.AddWithValue("@TargetPer", item.TargetPer);
+
+                    int rows = cmd.ExecuteNonQuery();
+                    if (rows <= 0)
+                    {
+                        throw new InvalidOperationException("Failed to save appraisal functional detail row.");
+                    }
+                }
+            }
+        }
+
+        private void SaveBehavioralDetailsTx(SqlConnection connection, SqlTransaction transaction, List<AppraisalBehaveArea> appraisal, int masterId)
+        {
+            string queryDel = @"Delete from tblAppraisalSelfBehaveArea where AppraisalSelfMasterId = @AppraisalSelfMasterId";
+            using (SqlCommand cmd = new SqlCommand(queryDel, connection, transaction))
+            {
+                cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", masterId);
+                cmd.ExecuteNonQuery();
+            }
+
+            foreach (var item in appraisal)
+            {
+                string query = @"Insert into tblAppraisalSelfBehaveArea ( AppraisalSelfMasterId, SkillInfo, SupportingEmp, Score, SetScore,SkillType)
+                        values ( @AppraisalSelfMasterId, @SkillInfo, @SupportingEmp, @Score, @SetScore, @SkillType)";
+                using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+                {
+                    cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", masterId);
+                    cmd.Parameters.AddWithValue("@SkillInfo", (object)item.SkillInfo ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@SupportingEmp", (object)item.SupportingEmp ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@Score", item.Score);
+                    cmd.Parameters.AddWithValue("@SetScore", item.SetScore);
+                    cmd.Parameters.AddWithValue("@SkillType", (object)item.SkillType ?? DBNull.Value);
+
+                    int rows = cmd.ExecuteNonQuery();
+                    if (rows <= 0)
+                    {
+                        throw new InvalidOperationException("Failed to save appraisal behavioral detail row.");
+                    }
+                }
+            }
+        }
+
+        private void SaveEmpAppLogTx(SqlConnection connection, SqlTransaction transaction, AppraisalSelfAppLogDAO appLogDao)
+        {
+            string query = @"INSERT INTO dbo.tblAppraisalSelfAppLog
+                            (
+                            AppraisalSelfMasterId,
+                            PreEmpInfoId,
+                            ForEmpInfoId,
+                            Version,
+                            ApproveBy,
+                            ApproveDate,
+                            ActionStatus,Comments,CommentsEMPID
+                            )
+                            VALUES(
+                            @AppraisalSelfMasterId,
+                            @PreEmpInfoId,
+                            @ForEmpInfoId,
+                            (SELECT (COUNT(*)+1) FROM dbo.tblAppraisalSelfAppLog WHERE AppraisalSelfMasterId=@AppraisalSelfMasterId),
+                            @ApproveBy,
+                            @ApproveDate,
+                            @ActionStatus,@Comments,@CommentsEMPID
+                            )";
+            using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+            {
+                cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", appLogDao.AppraisalSelfMasterId);
+                cmd.Parameters.AddWithValue("@PreEmpInfoId", appLogDao.PreEmpInfoId);
+                cmd.Parameters.AddWithValue("@ForEmpInfoId", appLogDao.ForEmpInfoId);
+                cmd.Parameters.AddWithValue("@ApproveBy", appLogDao.ApproveBy);
+                cmd.Parameters.AddWithValue("@ApproveDate", appLogDao.ApproveDate);
+                cmd.Parameters.AddWithValue("@ActionStatus", appLogDao.ActionStatus);
+                cmd.Parameters.AddWithValue("@Comments", (object)appLogDao.Comments ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@CommentsEMPID", appLogDao.CommentsEMP);
+
+                int rows = cmd.ExecuteNonQuery();
+                if (rows <= 0)
+                {
+                    throw new InvalidOperationException("Failed to save appraisal approval log entry.");
+                }
+            }
+        }
+
+        private void UpdateContracturalTx(SqlConnection connection, SqlTransaction transaction, int masterId, string actionStatus)
+        {
+            string query = @"update tblAppraisalSelfMaster set ActionStatus=@ActionStatus  where AppraisalSelfMasterId = @AppraisalSelfMasterId";
+            using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+            {
+                cmd.Parameters.AddWithValue("@AppraisalSelfMasterId", masterId);
+                cmd.Parameters.AddWithValue("@ActionStatus", actionStatus);
+                int rows = cmd.ExecuteNonQuery();
+                if (rows <= 0)
+                {
+                    throw new InvalidOperationException("Failed to update appraisal contractual status.");
+                }
+            }
+        }
+
 
 
         public DataTable GetSelfAppraisalList()

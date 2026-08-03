@@ -321,9 +321,9 @@
                       <asp:DropDownList runat="server" ID="ddlCompany" AutoPostBack="True" OnSelectedIndexChanged="ddlCompany_OnSelectedIndexChanged" CssClass="form-control form-control-sm" />
                   </div>
               </div>
-              <div class="col-md-3" style="display:none;">
+              <div class="col-md-3 filter-group filter-meeting">
                   <div class="form-group">
-                      <label>Meeting No</label>
+                      <label>Meeting Number</label>
                       <asp:TextBox runat="server" ID="txtMeetingNo" CssClass="form-control form-control-sm" />
                   </div>
               </div>
@@ -361,6 +361,14 @@
                   <div class="form-group">
                       <label>Meeting Held To Date</label>
                       <asp:TextBox runat="server" TextMode="Date" ID="txtMeetingDateTo" CssClass="form-control form-control-sm" />
+                  </div>
+              </div>
+              <div class="col-md-3 filter-group filter-meeting">
+                  <div class="form-group">
+                      <label>Entry Type</label>
+                      <br />
+                      <asp:CheckBox runat="server" ID="chkEntryTypeNotice" Text="Notice" CssClass="chkChoice" />
+                      <asp:CheckBox runat="server" ID="chkEntryTypeMinutes" Text="Minutes" CssClass="chkChoice" />
                   </div>
               </div>
               <div class="col-md-3 created-by-fields">
@@ -442,10 +450,6 @@
                                <span class="badge-pdf"><i class="fa fa-file-pdf-o"></i> PDF</span>
                                <span class="badge-img"><i class="fa fa-file-image-o"></i> IMG</span>
                            </div>
-                       </div>
-                       <div class="key-search-footer-hint">
-                           <i class="fa fa-info-circle text-info mr-1"></i>
-                           Searches through OCR-extracted text and notes within uploaded meeting documents.
                        </div>
                    </div>
                </div>
@@ -543,7 +547,7 @@
                            title: 'SMC',
                            messageTop: 'Meeting Status List',
                            exportOptions: {
-                               columns: [0, 1, 2, 3, 4, 5]
+                               columns: [0, 1, 2, 3, 4, 5, 6]
                            }
                        }
                        ]
@@ -578,7 +582,7 @@
                                   title: 'SMC',
                                   messageTop: 'Meeting Status List',
                                   exportOptions: {
-                                      columns: [0, 1, 2, 3, 4, 5]
+                                      columns: [0, 1, 2, 3, 4, 5, 6]
                                   }
                               }
                               ]
@@ -687,25 +691,21 @@
                                                     </ItemTemplate>
                                                 </asp:TemplateField>
 
-                                              <asp:TemplateField HeaderText="Meeting Notes">
+                                                <asp:BoundField DataField="MeetingNo" HeaderText="Meeting Number" />
+
+                                                <asp:BoundField DataField="MeetingDate" HeaderText="Meeting Date" DataFormatString="{0:dd-MMM-yyyy}" />
+
+                                                <asp:TemplateField HeaderText="Entry Type">
                                                     <ItemTemplate>
-                                                        <asp:Label ID="lbl_Purpose" runat="server" Text='<%#Eval("MeetingPurpose") %>'></asp:Label>
+                                                        <asp:Label ID="lbl_EntryType" runat="server" Text='<%# (Eval("IsNotice") != DBNull.Value && Convert.ToBoolean(Eval("IsNotice"))) ? "Notice" : "Minutes" %>'></asp:Label>
                                                     </ItemTemplate>
                                                 </asp:TemplateField>
+
                                                      <asp:BoundField DataField="ActionStatusShow" HeaderText="Approval Status" Visible="False" />
-                                        
+
                                         <asp:BoundField DataField="AwEmpName" HeaderText="Awaiting Employee" Visible="False" />
-                                                   <asp:TemplateField HeaderText="Created By">
-                                                    <ItemTemplate>
-                                                        <asp:Label ID="lbl_CreateByName" runat="server" Text='<%#Eval("CreatedByEmployeeName") %>'></asp:Label>
-                                                        <asp:PlaceHolder runat="server" Visible='<%# !string.IsNullOrWhiteSpace(Convert.ToString(Eval("CreatedByEmployeeId"))) %>'>
-                                                            <br />
-                                                            <asp:Label ID="lbl_CreateByEmployeeId" runat="server" Text='<%#Eval("CreatedByEmployeeId") %>'></asp:Label>
-                                                        </asp:PlaceHolder>
-                                                    </ItemTemplate>
-                                                </asp:TemplateField>
-                                                
-                                                
+
+
                                                   <asp:BoundField DataField="CreateDate" HeaderText="Created Date" DataFormatString="{0:dd-MMM-yyyy}" Visible="False" /> 
                                                 
                                                 

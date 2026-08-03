@@ -1175,11 +1175,15 @@ WHERE mas.AuditTrail_MeetingInfoID =
 
                    aParameters.Add(new SqlParameter("@IsNotice", aMaster.IsNotice ?? (object)DBNull.Value));
 
-
+                   aParameters.Add(new SqlParameter("@MeetingNo", Convert.ToInt32(aMaster.MeetingNo)));
 
                    aParameters.Add(new SqlParameter("@UpdateBy", user));
 
                    aParameters.Add(new SqlParameter("@UpdateDate", System.DateTime.Now));
+
+                   aParameters.Add(new SqlParameter("@MailAddress", aMaster.MailAddress ?? (object)DBNull.Value));
+                   aParameters.Add(new SqlParameter("@MailBody", aMaster.MailBody ?? (object)DBNull.Value));
+                   aParameters.Add(new SqlParameter("@IsSendMail", aMaster.IsSendMail ?? (object)DBNull.Value));
 
                    string query = @"UPDATE [dbo].[tblMeeting_MeetingInfo]
    SET [CompanyId] = @CompanyId
@@ -1201,7 +1205,8 @@ WHERE mas.AuditTrail_MeetingInfoID =
       ,[Location] = @Location
       ,[LocationDescription] = @LocationDescription
       ,[IsNotice] = @IsNotice
-      ,[Remarks] = @Remarks,Title=@Title, KeySearch=@KeySearch, SubCommitteeId=@SubCommitteeId,Isapproved=@Isapproved,ActionStatus=@ActionStatus,RefEmpId=@RefEmpId,RefSeqNo=@RefSeqNo,RefMinAppCount=@RefMinAppCount,RefMinAppCountCheck=@RefMinAppCountCheck
+      ,[MeetingNo] = @MeetingNo
+      ,[Remarks] = @Remarks,Title=@Title, KeySearch=@KeySearch, SubCommitteeId=@SubCommitteeId,Isapproved=@Isapproved,ActionStatus=@ActionStatus,RefEmpId=@RefEmpId,RefSeqNo=@RefSeqNo,RefMinAppCount=@RefMinAppCount,RefMinAppCountCheck=@RefMinAppCountCheck,MailAddress=@MailAddress,MailBody=@MailBody,IsSendMail=@IsSendMail
  WHERE MeetingInfoID=@MeetingInfoID";
 
                    bool result = aCommonInternalDal.UpdateDataByUpdateCommand(query, aParameters, DataBase.HRDB);
@@ -1258,6 +1263,12 @@ WHERE mas.AuditTrail_MeetingInfoID =
 
                    aParameters.Add(new SqlParameter("@IsNotice", aMaster.IsNotice ?? (object)DBNull.Value));
 
+                   aParameters.Add(new SqlParameter("@MeetingNo", Convert.ToInt32(aMaster.MeetingNo)));
+
+                   aParameters.Add(new SqlParameter("@MailAddress", aMaster.MailAddress ?? (object)DBNull.Value));
+                   aParameters.Add(new SqlParameter("@MailBody", aMaster.MailBody ?? (object)DBNull.Value));
+                   aParameters.Add(new SqlParameter("@IsSendMail", aMaster.IsSendMail ?? (object)DBNull.Value));
+
                    string query = @"INSERT INTO [dbo].[tblMeeting_MeetingInfo]
            ([MeetingCode]
            ,[CompanyId]
@@ -1278,28 +1289,28 @@ WHERE mas.AuditTrail_MeetingInfoID =
            ,[MettingRoomId]
            ,[Location]
            ,[LocationDescription]
-           ,[Remarks],Title,KeySearch,Isapproved,ActionStatus,RefEmpId,RefSeqNo,RefMinAppCount,RefMinAppCountCheck,SubCommitteeId,IsNotice,MeetingNo
+           ,[Remarks],Title,KeySearch,Isapproved,ActionStatus,RefEmpId,RefSeqNo,RefMinAppCount,RefMinAppCountCheck,SubCommitteeId,IsNotice,MeetingNo,MailAddress,MailBody,IsSendMail
 		   )
      VALUES
-           (NULL 
-           ,@CompanyId 
-           ,@CategoryID 
-           ,@MeetingPurpose 
-           ,@Classification 
-           ,@MeetingDate 
-           ,@StartTime 
-           ,@EndTime,@CreateBy 
+           (NULL
+           ,@CompanyId
+           ,@CategoryID
+           ,@MeetingPurpose
+           ,@Classification
+           ,@MeetingDate
+           ,@StartTime
+           ,@EndTime,@CreateBy
            ,@CreateDate
-           ,@IsOfficePremisis 
-           ,@IsOuterPremisis 
-           ,@IsVirtualMeeting 
-           ,@OfficeId 
-           ,@LocationId 
-           ,@FloorId 
-           ,@MettingRoomId 
-           ,@Location 
-           ,@LocationDescription 
-           ,@Remarks,@Title,@KeySearch,@Isapproved,@ActionStatus,@RefEmpId,@RefSeqNo,@RefMinAppCount,@RefMinAppCountCheck,@SubCommitteeId,@IsNotice,(SELECT ISNULL(max(MeetingNo),0) + 1 FROM tblMeeting_MeetingInfo) )";
+           ,@IsOfficePremisis
+           ,@IsOuterPremisis
+           ,@IsVirtualMeeting
+           ,@OfficeId
+           ,@LocationId
+           ,@FloorId
+           ,@MettingRoomId
+           ,@Location
+           ,@LocationDescription
+           ,@Remarks,@Title,@KeySearch,@Isapproved,@ActionStatus,@RefEmpId,@RefSeqNo,@RefMinAppCount,@RefMinAppCountCheck,@SubCommitteeId,@IsNotice,@MeetingNo,@MailAddress,@MailBody,@IsSendMail )";
 
                    int pk = aCommonInternalDal.SaveDataByInsertCommandById(query, aParameters, DataBase.HRDB);
                    return pk;
@@ -1688,6 +1699,7 @@ DELETE FROM [dbo].[tblMeeting_MiscellaneousInfo]
                    aParameters.Add(new SqlParameter("@DocumentNote", item.DocumentNote));
                    aParameters.Add(new SqlParameter("@FileName", item.FileName));
                    aParameters.Add(new SqlParameter("@ExtractedText", (object)item.ExtractedText ?? DBNull.Value));
+                   aParameters.Add(new SqlParameter("@DocType", (object)item.DocType ?? DBNull.Value));
 
 
 
@@ -1695,11 +1707,11 @@ DELETE FROM [dbo].[tblMeeting_MiscellaneousInfo]
                    string query = @"INSERT INTO [dbo].[tblMeeting_MintuesEntryInfoDocument]
            ([MeetingInfoId]
            ,[DocumentLink]
-           ,[DocumentNote],FileName,ExtractedText)
+           ,[DocumentNote],FileName,ExtractedText,DocType)
      VALUES
-           (@MeetingInfoId 
+           (@MeetingInfoId
            ,@DocumentLink
-           ,@DocumentNote,@FileName,@ExtractedText)";
+           ,@DocumentNote,@FileName,@ExtractedText,@DocType)";
                    result = aCommonInternalDal.SaveDataByInsertCommand(query, aParameters, DataBase.HRDB);
 
                    if (result == false)

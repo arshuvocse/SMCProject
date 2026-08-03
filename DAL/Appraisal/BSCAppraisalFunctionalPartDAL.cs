@@ -227,6 +227,17 @@ LEFT JOIN dbo.tblSuspendReasonEntry AS SPNDR ON DCPA.ReasonId =  SPNDR.SuspendRe
             }
         }
 
+        // Transaction-aware overload so the re-check after SaveAppraisalMasterFromAppraisalSelf (Draft/Submit flow
+        // in btn_Save_OnClick) reads the just-inserted row on the same connection/transaction instead of a separate
+        // connection, which could see stale data or block on the still-uncommitted insert.
+        public DataTable GetAppraisalMasterIdFromAppraisalSelfMasterId(SqlConnection connection, SqlTransaction transaction, int id)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", id));
+            string query = @"select  * from dbo.tblBSCAppraisalMaster where BSCAppraisalSelfMasterId =@BSCAppraisalSelfMasterId";
+            return ExecuteDataTable(connection, transaction, query, aParameters);
+        }
+
         public DataTable GetAppraisalMasterIdFromAppraisalSelfMasterIdMIdYear(int id)
         {
             try
@@ -375,6 +386,61 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
             }
         }
 
+        // Transaction-aware overload so the master upsert runs on the same connection/transaction as the
+        // functional-detail delete+insert in btnFunctionalSave_OnClick, instead of each opening its own
+        // connection and committing independently.
+        public int SaveAppraisalMaster(SqlConnection connection, SqlTransaction transaction, AppraisalMaster aMaster, string user)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+
+            aParameters.Add(new SqlParameter("@BSCAppraisalMasterId", aMaster.BSCAppraisalMasterId));
+            aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
+            aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
+            aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
+            aParameters.Add(new SqlParameter("@EntryBy", user ?? ""));
+            aParameters.Add(new SqlParameter("@EntryDate", System.DateTime.Now));
+            int pk = 0;
+
+            if (aMaster.BSCAppraisalSelfMasterId <= 0)
+            {
+                string getSelfMasterQ = @"SELECT BSCAppraisalSelfMasterId FROM tblBSCAppraisalSelfMaster WHERE EmpInfoId = @EmpInfoId AND FinancialYearId = @FinancialYearId";
+                DataTable dtSelf = ExecuteDataTable(connection, transaction, getSelfMasterQ, aParameters);
+                if (dtSelf != null && dtSelf.Rows.Count > 0 && dtSelf.Rows[0]["BSCAppraisalSelfMasterId"] != DBNull.Value)
+                {
+                    aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(dtSelf.Rows[0]["BSCAppraisalSelfMasterId"]);
+                    SqlParameter selfParam = aParameters.Find(p => p.ParameterName == "@BSCAppraisalSelfMasterId");
+                    if (selfParam != null) selfParam.Value = aMaster.BSCAppraisalSelfMasterId;
+                }
+            }
+
+            // First: check by BSCAppraisalSelfMasterId (primary check)
+            string checkQuery = @"SELECT BSCAppraisalMasterId FROM tblBSCAppraisalMaster WHERE BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId AND @BSCAppraisalSelfMasterId > 0";
+            DataTable dtMaster = ExecuteDataTable(connection, transaction, checkQuery, aParameters);
+
+            // Second: if not found by selfMasterId, check by EmpInfoId + FinancialYearId to prevent duplicate insert
+            if (dtMaster == null || dtMaster.Rows.Count == 0)
+            {
+                string checkByEmpFinQuery = @"SELECT BSCAppraisalMasterId FROM tblBSCAppraisalMaster WHERE EmpInfoId = @EmpInfoId AND FinancialYearId = @FinancialYearId";
+                dtMaster = ExecuteDataTable(connection, transaction, checkByEmpFinQuery, aParameters);
+            }
+
+            if (dtMaster != null && dtMaster.Rows.Count > 0)
+            {
+                pk = Convert.ToInt32(dtMaster.Rows[0]["BSCAppraisalMasterId"]);
+                string updateQuery = @"UPDATE tblBSCAppraisalMaster SET UpdateBy = @EntryBy, UpdateDate = @EntryDate, BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId WHERE BSCAppraisalMasterId = " + pk;
+                ExecuteNonQuery(connection, transaction, updateQuery, aParameters);
+            }
+            else
+            {
+                string query = @"Insert into tblBSCAppraisalMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,BSCAppraisalSelfMasterId,FYDes_BSCApp) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@BSCAppraisalSelfMasterId,  (SELECT FinancialYearDesc
+                         FROM dbo.tblFinancialYear
+                         WHERE FinancialYearId = @FinancialYearId )); select scope_identity() as ID";
+
+                pk = ExecuteScalarInt(connection, transaction, query, aParameters);
+            }
+            return pk;
+        }
+
         public bool SaveAppraisalSelfApprove(int id, string status, string user, string remarks)
         {
             try
@@ -442,89 +508,345 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
         }
         public int SaveAppraisalSelfMaster(BASAppraisalMaster aMaster, List<FuncData> FuncData, List<PartBData> PartBData, string Frm, string user)
         {
-            try
+            // Master + Functional + Behavioral detail rows must be saved as one unit: if the network
+            // drops midway through the old per-statement calls, the master row could be committed while
+            // the detail delete/insert loop was only partially applied, leaving no way to roll back and
+            // corrupting subsequent Draft/Submit attempts. Everything below now runs on a single
+            // SqlConnection/SqlTransaction so a failure anywhere rolls back the whole save.
+            using (SqlConnection connection = new SqlConnection(DAL.MAIN_FUNCTION.DB_Connection.GenerateString(DataBase.H)))
             {
-                if (aMaster.BSCAppraisalSelfMasterId > 0)
+                connection.Open();
+                using (SqlTransaction transaction = connection.BeginTransaction())
                 {
-                    /////asdasddasd
-                    List<SqlParameter> aParameters = new List<SqlParameter>();
-                    aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
-                    aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
-                    aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
-                    aParameters.Add(new SqlParameter("@UpdateBy", user));
-                    aParameters.Add(new SqlParameter("@ActionStatus", "Drafted"));
-                    aParameters.Add(new SqlParameter("@UpdateDate", System.DateTime.Now));
-                    string query = "";
-                    if (Frm == "Sup")
+                    try
                     {
-                          query = @"update tblBSCAppraisalSelfMaster set FinancialYearId =@FinancialYearId  , EmpInfoId =@EmpInfoId ,IsFunctionalArea=1 , UpdateBy =@UpdateBy  , UpdateDate =@UpdateDate   where BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId";
-                    }
-                    else
-                    {
-                          query = @"update tblBSCAppraisalSelfMaster set FinancialYearId =@FinancialYearId  , EmpInfoId =@EmpInfoId  , UpdateBy =@UpdateBy  , UpdateDate =@UpdateDate,ActionStatus =@ActionStatus  where BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId";
-                    }
-                  
+                        int pk = SaveAppraisalSelfMasterCore(connection, transaction, aMaster, FuncData, PartBData, Frm, user);
 
-                    bool result = _aCommonInternalDal.UpdateDataByUpdateCommand(query, aParameters, DataBase.HRDB);
+                        if (pk <= 0)
+                        {
+                            transaction.Rollback();
+                            return 0;
+                        }
 
-                    if (result == true)
-                    {
-                        int pk = aMaster.BSCAppraisalSelfMasterId;
-                        FuntionalDATA(FuncData, pk);
-                        PartBDATA(PartBData, pk);
-                        return aMaster.BSCAppraisalSelfMasterId;
+                        transaction.Commit();
+                        return pk;
                     }
-                    else
+                    catch (Exception)
                     {
-                        return 0;
+                        transaction.Rollback();
+                        throw;
                     }
-
                 }
-                else
-                {
-
-
-                    List<SqlParameter> aParameters = new List<SqlParameter>();
-
-                    aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
-                    aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
-                    aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
-                    aParameters.Add(new SqlParameter("@EntryBy", user));
-                    aParameters.Add(new SqlParameter("@ActionStatus", "Drafted"));
-                    aParameters.Add(new SqlParameter("@EntryDate", System.DateTime.Now));
-
-
-
-                    string query = @"Insert into tblBSCAppraisalSelfMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,ActionStatus,FYDes_BSCSelf ) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@ActionStatus, (SELECT FinancialYearDesc 
-                    FROM dbo.tblFinancialYear 
-                    WHERE FinancialYearId =@FinancialYearId  ))";
-
-                    int pk =  _aCommonInternalDal.SaveDataByInsertCommandById(query, aParameters, DataBase.HRDB);
-
-                    if (pk > 0)
-                    {
-                          FuntionalDATA(FuncData, pk);
-                         PartBDATA(PartBData, pk);
-                    }
-                    return pk;
-                }
-            }
-            catch (Exception ex)
-            {
-
-                throw;
             }
         }
 
-        private int FuntionalDATA(List<FuncData> FuncData, int pk)
+        // Transaction-aware overload so callers (e.g. the BSC Self Draft->Submit flow) can run the master/func/behave
+        // save and the subsequent AppLog inserts + ActionStatus update on the SAME connection/transaction, instead of
+        // this method committing its own transaction while the caller's log writes run under a separate one.
+        // Caller owns BeginTransaction/Commit/Rollback via OpenTransactionalConnection.
+        public int SaveAppraisalSelfMaster(SqlConnection connection, SqlTransaction transaction, BASAppraisalMaster aMaster, List<FuncData> FuncData, List<PartBData> PartBData, string Frm, string user)
         {
+            return SaveAppraisalSelfMasterCore(connection, transaction, aMaster, FuncData, PartBData, Frm, user);
+        }
 
+        private int SaveAppraisalSelfMasterCore(SqlConnection connection, SqlTransaction transaction, BASAppraisalMaster aMaster, List<FuncData> FuncData, List<PartBData> PartBData, string Frm, string user)
+        {
+            int pk;
+
+            if (aMaster.BSCAppraisalSelfMasterId > 0)
+            {
+                List<SqlParameter> aParameters = new List<SqlParameter>();
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
+                aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
+                aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
+                aParameters.Add(new SqlParameter("@UpdateBy", user));
+                aParameters.Add(new SqlParameter("@ActionStatus", "Drafted"));
+                aParameters.Add(new SqlParameter("@UpdateDate", System.DateTime.Now));
+                string query;
+                if (Frm == "Sup")
+                {
+                    query = @"update tblBSCAppraisalSelfMaster set FinancialYearId =@FinancialYearId  , EmpInfoId =@EmpInfoId ,IsFunctionalArea=1 , UpdateBy =@UpdateBy  , UpdateDate =@UpdateDate   where BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId";
+                }
+                else
+                {
+                    query = @"update tblBSCAppraisalSelfMaster set FinancialYearId =@FinancialYearId  , EmpInfoId =@EmpInfoId  , UpdateBy =@UpdateBy  , UpdateDate =@UpdateDate,ActionStatus =@ActionStatus  where BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId";
+                }
+
+                int rows = ExecuteNonQuery(connection, transaction, query, aParameters);
+
+                if (rows <= 0)
+                {
+                    return 0;
+                }
+
+                pk = aMaster.BSCAppraisalSelfMasterId;
+            }
+            else
+            {
+                List<SqlParameter> aParameters = new List<SqlParameter>();
+
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
+                aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
+                aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
+                aParameters.Add(new SqlParameter("@EntryBy", user));
+                aParameters.Add(new SqlParameter("@ActionStatus", "Drafted"));
+                aParameters.Add(new SqlParameter("@EntryDate", System.DateTime.Now));
+
+                string query = @"Insert into tblBSCAppraisalSelfMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,ActionStatus,FYDes_BSCSelf ) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@ActionStatus, (SELECT FinancialYearDesc
+                    FROM dbo.tblFinancialYear
+                    WHERE FinancialYearId =@FinancialYearId  )); select scope_identity() as ID";
+
+                pk = ExecuteScalarInt(connection, transaction, query, aParameters);
+
+                if (pk <= 0)
+                {
+                    return 0;
+                }
+            }
+
+            FuntionalDATA(connection, transaction, FuncData, pk);
+            PartBDATA(connection, transaction, PartBData, pk);
+
+            return pk;
+        }
+
+        // A SqlParameter can only belong to one SqlCommand.Parameters collection at a time, even after that
+        // command is disposed. Several callers (e.g. SaveAppraisalMaster(connection, transaction, ...)) reuse
+        // the same List<SqlParameter> across multiple ExecuteXxx calls, so we must hand each command its own
+        // cloned copies instead of the original instances, otherwise the 2nd+ use throws "The SqlParameter is
+        // already contained by another SqlParameterCollection".
+        private static SqlParameter[] CloneParameters(List<SqlParameter> aSqlParameterlist)
+        {
+            SqlParameter[] clones = new SqlParameter[aSqlParameterlist.Count];
+            for (int i = 0; i < aSqlParameterlist.Count; i++)
+            {
+                clones[i] = (SqlParameter)((ICloneable)aSqlParameterlist[i]).Clone();
+            }
+            return clones;
+        }
+
+        private static int ExecuteNonQuery(SqlConnection connection, SqlTransaction transaction, string queryString, List<SqlParameter> aSqlParameterlist)
+        {
+            using (SqlCommand command = new SqlCommand(queryString, connection, transaction))
+            {
+                command.Parameters.AddRange(CloneParameters(aSqlParameterlist));
+                return command.ExecuteNonQuery();
+            }
+        }
+
+        private static int ExecuteScalarInt(SqlConnection connection, SqlTransaction transaction, string queryString, List<SqlParameter> aSqlParameterlist)
+        {
+            using (SqlCommand command = new SqlCommand(queryString, connection, transaction))
+            {
+                command.Parameters.AddRange(CloneParameters(aSqlParameterlist));
+                object result = command.ExecuteScalar();
+                return result == null || result == DBNull.Value ? 0 : Convert.ToInt32(result);
+            }
+        }
+
+        // Transaction-aware SELECT helper - reads must run on the same connection/transaction as the
+        // writes in a Draft/Submit flow, otherwise a SELECT could see stale data from before an uncommitted
+        // write made earlier in the same transaction (or block waiting on its own lock).
+        private static DataTable ExecuteDataTable(SqlConnection connection, SqlTransaction transaction, string queryString, List<SqlParameter> aSqlParameterlist)
+        {
+            using (SqlCommand command = new SqlCommand(queryString, connection, transaction))
+            {
+                if (aSqlParameterlist != null)
+                {
+                    command.Parameters.AddRange(CloneParameters(aSqlParameterlist));
+                }
+                using (SqlDataAdapter adapter = new SqlDataAdapter(command))
+                {
+                    DataTable dt = new DataTable();
+                    adapter.Fill(dt);
+                    return dt;
+                }
+            }
+        }
+
+        // Transaction-aware overloads used by the Approve/Review flow (BSCSelfFunctionalApproval.aspx.cs -> SaveDataToDatabase)
+        // so every write in that flow shares one SqlConnection/SqlTransaction and rolls back together on failure,
+        // instead of each call committing on its own connection independently.
+        // DB_Connection.GenerateString is internal to the DAL assembly, so the code-behind (MainSite assembly) can't
+        // open the connection itself - this helper opens it here and hands back the plain, publicly-typed
+        // SqlConnection/SqlTransaction for the caller to pass into the overloads below and commit/rollback itself.
+        public SqlConnection OpenTransactionalConnection(out SqlTransaction transaction)
+        {
+            SqlConnection connection = new SqlConnection(DAL.MAIN_FUNCTION.DB_Connection.GenerateString(DataBase.H));
+            connection.Open();
+            transaction = connection.BeginTransaction();
+            return connection;
+        }
+
+        public bool UpdateContractural(SqlConnection connection, SqlTransaction transaction, AppraisalSelfAppLogDAO aMaster)
+        {
+            if (aMaster.BSCAppraisalSelfMasterId <= 0)
+            {
+                return true;
+            }
+
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalSelfMasterId));
+            aParameters.Add(new SqlParameter("@ActionStatus", aMaster.ActionStatus));
+
+            string query = @"update tblBSCAppraisalSelfMaster set ActionStatus=@ActionStatus  where BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        public int SaveAppraisalSelfMasterforSupper(SqlConnection connection, SqlTransaction transaction, AppraisalMaster aMaster, string user)
+        {
+            if (aMaster.BSCAppraisalMasterId > 0)
+            {
+                List<SqlParameter> aParameters = new List<SqlParameter>();
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalMasterId));
+                aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
+                aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
+                aParameters.Add(new SqlParameter("@IsFunctionalArea", aMaster.IsFunctionalArea));
+                aParameters.Add(new SqlParameter("@IsBehavioralArea", aMaster.IsBehavioralArea));
+                aParameters.Add(new SqlParameter("@UpdateBy", user));
+                aParameters.Add(new SqlParameter("@UpdateDate", System.DateTime.Now));
+                string query = @"update tblBSCAppraisalSelfMaster set IsFunctionalArea=@IsFunctionalArea, IsBehavioralArea=@IsBehavioralArea, FinancialYearId =@FinancialYearId  , EmpInfoId =@EmpInfoId  , UpdateBy =@UpdateBy  , UpdateDate =@UpdateDate where BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId";
+
+                return ExecuteNonQuery(connection, transaction, query, aParameters) > 0 ? aMaster.BSCAppraisalMasterId : 0;
+            }
+            else
+            {
+                List<SqlParameter> aParameters = new List<SqlParameter>();
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", aMaster.BSCAppraisalMasterId));
+                aParameters.Add(new SqlParameter("@EmpInfoId", aMaster.EmpInfoId));
+                aParameters.Add(new SqlParameter("@FinancialYearId", aMaster.FinancialYearId));
+                aParameters.Add(new SqlParameter("@IsFunctionalArea", aMaster.IsFunctionalArea));
+                aParameters.Add(new SqlParameter("@IsBehavioralArea", aMaster.IsBehavioralArea));
+                aParameters.Add(new SqlParameter("@EntryBy", user));
+                aParameters.Add(new SqlParameter("@EntryDate", System.DateTime.Now));
+
+                string query = @"Insert into tblBSCAppraisalSelfMaster (EmpInfoId,FinancialYearId,EntryBy,EntryDate,IsFunctionalArea,IsBehavioralArea) values(@EmpInfoId,@FinancialYearId,@EntryBy,@EntryDate,@IsFunctionalArea,@IsBehavioralArea); select scope_identity() as ID";
+
+                return ExecuteScalarInt(connection, transaction, query, aParameters);
+            }
+        }
+
+        public bool DeleteAppraisalSetupNew(SqlConnection connection, SqlTransaction transaction, int master)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@BSCAppraisalMasterId", master));
+
+            string query = @"   INSERT INTO [dbo].[DELtblAppraisalMaster]
+           ([BSCAppraisalMasterId]
+      ,[FinancialYearId]
+      ,[EmpInfoId]
+      ,[EntryDate]
+      ,[EntryBy]
+      ,[UpdateBy]
+      ,[UpdateDate]
+      ,[IsDelete]
+      ,[DeleteBy]
+      ,[IsApprove]
+      ,[ApproveBy]
+      ,[ApproveDate]
+      ,[BSCAppraisalSelfMasterId]
+      ,[ActionVersion]
+      ,[CurrentStatus]
+      ,[SelfApprove])
+
+SELECT [BSCAppraisalMasterId]
+      ,[FinancialYearId]
+      ,[EmpInfoId]
+      ,[EntryDate]
+      ,[EntryBy]
+      ,[UpdateBy]
+      ,[UpdateDate]
+      ,[IsDelete]
+      ,[DeleteBy]
+      ,[IsApprove]
+      ,[ApproveBy]
+      ,[ApproveDate]
+      ,[BSCAppraisalSelfMasterId]
+      ,[ActionVersion]
+      ,[CurrentStatus]
+      ,[SelfApprove]
+  FROM [dbo].[tblBSCAppraisalMaster] where BSCAppraisalMasterId=@BSCAppraisalMasterId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        public int SaveEmpAppLog(SqlConnection connection, SqlTransaction transaction, AppraisalSelfAppLogDAO appLogDao)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", appLogDao.BSCAppraisalSelfMasterId));
+            aParameters.Add(new SqlParameter("@PreEmpInfoId", appLogDao.PreEmpInfoId));
+            aParameters.Add(new SqlParameter("@ForEmpInfoId", appLogDao.ForEmpInfoId));
+            aParameters.Add(new SqlParameter("@Version", appLogDao.Version));
+            aParameters.Add(new SqlParameter("@ApproveBy", appLogDao.ApproveBy));
+            aParameters.Add(new SqlParameter("@ApproveDate", appLogDao.ApproveDate));
+            aParameters.Add(new SqlParameter("@ActionStatus", appLogDao.ActionStatus));
+            aParameters.Add(new SqlParameter("@Comments", appLogDao.Comments));
+            aParameters.Add(new SqlParameter("@CommentsEMPID", appLogDao.CommentsEMP));
+            aParameters.Add(new SqlParameter("@ShowStatus", appLogDao.ShowStatus));
+
+            string query = @"INSERT INTO dbo.tblBSCAppraisalSelfAppLog
+                            (
+                            BSCAppraisalSelfMasterId,
+                            PreEmpInfoId,
+                            ForEmpInfoId,
+                            Version,
+                            ApproveBy,
+                            ApproveDate,
+                            ActionStatus,Comments,CommentsEMPID, ShowStatus
+                            )
+                            VALUES(
+                            @BSCAppraisalSelfMasterId,
+                            @PreEmpInfoId,
+                            @ForEmpInfoId,
+                            (SELECT (isnull(COUNT(*),0)+1) FROM dbo.tblBSCAppraisalSelfAppLog WHERE BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId),
+                            @ApproveBy,
+                            @ApproveDate,
+                            @ActionStatus,@Comments,@CommentsEMPID,@ShowStatus
+                            ); select scope_identity() as ID";
+
+            return ExecuteScalarInt(connection, transaction, query, aParameters);
+        }
+
+        public bool SaveAppraisalMasterFromAppraisalSelf(SqlConnection connection, SqlTransaction transaction, string appselfMasterId)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", appselfMasterId));
+
+            string query = @"insert into tblBSCAppraisalMaster
+(FinancialYearId,EmpInfoId,EntryDate,EntryBy,UpdateBy,UpdateDate,IsDelete,DeleteBy,IsApprove,ApproveBy,ApproveDate,BSCAppraisalSelfMasterId,ActionVersion,CurrentStatus,SelfApprove,FYDes_BSCApp)
+select FinancialYearId,EmpInfoId,EntryDate,EntryBy,UpdateBy,UpdateDate,IsDelete,DeleteBy,IsApprove,ApproveBy,ApproveDate,BSCAppraisalSelfMasterId,'0',ActionStatus,'Posted',  (SELECT FinancialYearDesc
+                    FROM dbo.tblFinancialYear
+                    WHERE FinancialYearId = tblBSCAppraisalSelfMaster.FinancialYearId ) from tblBSCAppraisalSelfMaster where BSCAppraisalSelfMasterId=@BSCAppraisalSelfMasterId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        public bool UpdateAppLog(SqlConnection connection, SqlTransaction transaction, string status, string id)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@bscAppraisalSelfAppLogId", id));
+            aParameters.Add(new SqlParameter("@ActionStatus", status));
+
+            string query = @"update tblBSCAppraisalSelfAppLog set ActionStatus=@ActionStatus  where bscAppraisalSelfAppLogId = @bscAppraisalSelfAppLogId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        private int FuntionalDATA(SqlConnection connection, SqlTransaction transaction, List<FuncData> FuncData, int pk)
+        {
+            if (FuncData == null || FuncData.Count == 0)
+            {
+                // Guard against wiping existing Functional rows when the caller sent an empty/incomplete list
+                // (e.g. the browser grid hadn't finished loading before Draft/Submit was clicked).
+                return pk;
+            }
 
             List<SqlParameter> aParameters2 = new List<SqlParameter>();
             aParameters2.Add(new SqlParameter("@BSCAppraisalSelfMasterId", pk));
             string queryDel = @"Delete from tblBSCAppraisalSelfFuncArea where BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId";
 
-            bool delQ = _aCommonInternalDal.DeleteDataByDeleteCommand(queryDel, aParameters2, DataBase.HRDB);
+            ExecuteNonQuery(connection, transaction, queryDel, aParameters2);
             foreach (FuncData item in FuncData)
             {
                 List<SqlParameter> aSqlParameterList = new List<SqlParameter>();
@@ -546,30 +868,35 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
            ,[Initiatives]
            ,[Deadline],DimensionStr)
      VALUES
-           (@BSCAppraisalSelfMasterId 
-           ,@Dimension 
-           ,@ObjectiveGoal 
-           ,@KPIMeasure 
-           ,@KpiWeight 
-           ,@Initiatives 
+           (@BSCAppraisalSelfMasterId
+           ,@Dimension
+           ,@ObjectiveGoal
+           ,@KPIMeasure
+           ,@KpiWeight
+           ,@Initiatives
            ,@Deadline,@DimensionStr)";
 
-                 _aCommonInternalDal.SaveDataByInsertCommandById(queryFuncData, aSqlParameterList, DataBase.HRDB);
+                ExecuteNonQuery(connection, transaction, queryFuncData, aSqlParameterList);
 
             }
 
             return pk;
         }
-        
-        private int PartBDATA(List<PartBData> FuncData, int pk)
-        {
 
+        private int PartBDATA(SqlConnection connection, SqlTransaction transaction, List<PartBData> FuncData, int pk)
+        {
+            if (FuncData == null || FuncData.Count == 0)
+            {
+                // Guard against wiping existing Behavioral rows when the caller sent an empty/incomplete list
+                // (e.g. the browser grid hadn't finished loading before Draft/Submit was clicked).
+                return pk;
+            }
 
             List<SqlParameter> aParameters2 = new List<SqlParameter>();
             aParameters2.Add(new SqlParameter("@BSCAppraisalSelfMasterId", pk));
             string queryDel = @"Delete from tblBSCAppraisalSelfBehaveArea where BSCAppraisalSelfMasterId = @BSCAppraisalSelfMasterId";
 
-            bool delQ = _aCommonInternalDal.DeleteDataByDeleteCommand(queryDel, aParameters2, DataBase.HRDB);
+            ExecuteNonQuery(connection, transaction, queryDel, aParameters2);
             foreach (PartBData item in FuncData)
             {
                 List<SqlParameter> aSqlParameterList = new List<SqlParameter>();
@@ -588,12 +915,12 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
            ,[SupportingEmp]
            ,[Score], SkillType, SetScore )
      VALUES
-           (@BSCAppraisalSelfMasterId 
-           ,@SkillInfo 
-           ,@SupportingEmp 
+           (@BSCAppraisalSelfMasterId
+           ,@SkillInfo
+           ,@SupportingEmp
            ,@Score,@SkillType ,@SetScore)";
 
-                _aCommonInternalDal.SaveDataByInsertCommandById(queryFuncData, aSqlParameterList, DataBase.HRDB);
+                ExecuteNonQuery(connection, transaction, queryFuncData, aSqlParameterList);
 
             }
 
@@ -859,6 +1186,90 @@ where app.CurrentStatus='Approved' and app.EmpInfoId in (" + id + ") and fy.Fina
             {
                 throw x;
             }
+        }
+
+        // Transaction-aware overload so the delete+insert/update of functional-area rows runs on the same
+        // connection/transaction as SaveAppraisalMaster above - previously each row's insert/update opened
+        // its own connection and committed independently, so a failure partway through the loop could leave
+        // some rows saved and others not, with no way to roll back what had already committed.
+        public bool SaveAppraialFunctionalDetails(SqlConnection connection, SqlTransaction transaction, List<AppraisalFunctionalAreaBSC> aList, int masterid, int selfMaster)
+        {
+            string query2 = @"delete from tblBSCAppraisalFuncArea where BSCAppraisalSelfMasterId = " + selfMaster + "";
+            ExecuteNonQuery(connection, transaction, query2, new List<SqlParameter>());
+
+            bool result = true;
+            foreach (var item in aList)
+            {
+                List<SqlParameter> aParameters = new List<SqlParameter>();
+
+                aParameters.Add(new SqlParameter("@BSCAppraisalMasterId", masterid));
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfMasterId", selfMaster));
+                aParameters.Add(new SqlParameter("@BSCAppraisalSelfFucAreaId", item.BSCAppraisalSelfFucAreaId));
+                aParameters.Add(new SqlParameter("@SelfMark", (object)item.SelfMark ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@MidYearStatus", (object)item.MidYearStatus ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@ResultYearEnd", (object)item.ResultYearEnd ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@SupervisorMark", (object)item.SupervisorMark ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@IsActive", true));
+
+                aParameters.Add(new SqlParameter("@Dimension", (object)item.Dimension ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@DimensionStr", (object)item.DimensionStr ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@ObjectiveGoal", (object)item.ObjectiveGoal ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@KPIMeasure", (object)item.KPIMeasure ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@KpiWeight", (object)item.KpiWeight ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@Initiatives", (object)item.Initiatives ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@Deadline", (object)item.Deadline ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@SelfAssessment", (object)item.SelfAssessment ?? DBNull.Value));
+                aParameters.Add(new SqlParameter("@SupervisorAssessment", (object)item.SupervisorAssessment ?? DBNull.Value));
+
+                string query = @"   INSERT INTO [dbo].[tblBSCAppraisalFuncArea]
+           ([BSCAppraisalMasterId]
+           ,[BSCAppraisalSelfMasterId]
+           ,[BSCAppraisalSelfFucAreaId]
+           ,[SelfMark]
+           ,[MidYearStatus]
+           ,[ResultYearEnd]
+           ,[SupervisorMark]
+           ,[IsActive]
+           ,[Dimension]
+           ,[DimensionStr]
+           ,[ObjectiveGoal]
+           ,[KPIMeasure]
+           ,[KpiWeight]
+           ,[Initiatives]
+           ,[Deadline],SelfAssessment,SupervisorAssessment)
+     VALUES
+           (@BSCAppraisalMasterId
+           ,@BSCAppraisalSelfMasterId
+           ,@BSCAppraisalSelfFucAreaId
+           ,@SelfMark
+           ,@MidYearStatus
+           ,@ResultYearEnd
+           ,@SupervisorMark
+           ,@IsActive
+           ,@Dimension
+           ,@DimensionStr
+           ,@ObjectiveGoal
+           ,@KPIMeasure
+           ,@KpiWeight
+           ,@Initiatives
+           ,@Deadline, @SelfAssessment,@SupervisorAssessment);";
+                int inserted = ExecuteNonQuery(connection, transaction, query, aParameters);
+                if (inserted <= 0)
+                {
+                    result = false;
+                }
+
+                if (item.BSCAppraisalSelfFucAreaId > 0)
+                {
+                    string queryUpdateSelf = @"UPDATE [dbo].[tblBSCAppraisalSelfFuncArea]
+                                               SET SelfMark = @SelfMark,
+                                                   MidYearStatus = @MidYearStatus,
+                                                   ResultYearEnd = @ResultYearEnd
+                                               WHERE BSCAppraisalSelfFucAreaId = @BSCAppraisalSelfFucAreaId";
+                    ExecuteNonQuery(connection, transaction, queryUpdateSelf, aParameters);
+                }
+            }
+            return result;
         }
 
 

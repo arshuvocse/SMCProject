@@ -1,4 +1,4 @@
-﻿<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" EnableEventValidation="false" CodeFile="KPIInformationView.aspx.cs" Inherits="Appraisal_KPIInformationView" %>
+<%@ Page Title="" Language="C#" MasterPageFile="~/MasterPages/MainMasterPage.master" AutoEventWireup="true" EnableEventValidation="false" CodeFile="KPIInformationView.aspx.cs" Inherits="Appraisal_KPIInformationView" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
 
@@ -279,7 +279,7 @@ background-color: #E24F3B !important;
                             
                              <div id="gridContainer1" style=" overflow: auto; width: auto; overflow-y: scroll; overflow-x: scroll;">
 
-                              <asp:GridView runat="server" AutoGenerateColumns="False" Width="100%" ID="gv_JdBoard" OnRowCommand="gv_JdBoard_OnRowCommand" CssClass="AddToListCssTable"      OnPreRender="gv_DocumentUpload_PreRender">
+                              <asp:GridView runat="server" AutoGenerateColumns="False" Width="100%" ID="gv_JdBoard" OnRowCommand="gv_JdBoard_OnRowCommand" CssClass="AddToListCssTable"      OnPreRender="gv_DocumentUpload_PreRender" OnRowDataBound="gv_JdBoard_RowDataBound">
                                 <Columns>
                                     
                                     <asp:TemplateField HeaderText="SL#">
@@ -482,9 +482,151 @@ background-color: #E24F3B !important;
  </asp:LinkButton>
                                         </ItemTemplate>
                                     </asp:TemplateField>
+
+                                    <asp:TemplateField HeaderText="PDF Generate">
+                                        <HeaderTemplate>
+                                            <asp:CheckBox ID="chkSelectAll" runat="server" CssClass="pdfSelectAllCheckBox" />
+                                        </HeaderTemplate>
+                                        <ItemTemplate>
+                                            <asp:CheckBox ID="chkSelectRow" runat="server" CssClass="pdfRowCheckBox" />
+                                        </ItemTemplate>
+                                    </asp:TemplateField>
                                 </Columns>
                             </asp:GridView>
                             </div>
+                            <div class="form-group" style="margin-top: 10px;">
+                                <button type="button" id="btnGenerateSelectedPdf" class="btn btn-sm btn-KPI"><i class="fa fa-file-pdf-o" aria-hidden="true"></i>&nbsp; Generate PDF (Selected)</button>
+                            </div>
+
+                            <div id="pdfProgressOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.55); z-index:99999; text-align:center;">
+                                <div style="background:#fff; max-width:380px; margin:15% auto 0 auto; padding:25px 20px; border-radius:6px; box-shadow:0 2px 10px rgba(0,0,0,0.3);">
+                                    <div class="fa fa-spinner fa-spin" style="font-size:32px; color:#337ab7;"></div>
+                                    <h4 style="margin:15px 0 5px 0;">Generating PDF...</h4>
+                                    <div id="pdfProgressCurrentName" style="font-size:12px; color:#777; min-height:16px; margin-bottom:10px;"></div>
+                                    <div style="background:#eee; border-radius:10px; height:16px; overflow:hidden;">
+                                        <div id="pdfProgressBar" style="background:#5cb85c; height:100%; width:0%; transition:width 0.3s;"></div>
+                                    </div>
+                                    <div id="pdfProgressText" style="margin-top:10px; font-weight:bold;">0 of 0 done</div>
+                                </div>
+                            </div>
+
+                            <script type="text/javascript">
+                                $(document).on('change', '.pdfSelectAllCheckBox input[type="checkbox"], input[id*="chkSelectAll"]', function () {
+                                    var isChecked = $(this).is(':checked');
+                                    $('.pdfRowCheckBox input[type="checkbox"], input[id*="chkSelectRow"]').prop('checked', isChecked);
+                                });
+
+                                $(document).on('change', '.pdfRowCheckBox input[type="checkbox"], input[id*="chkSelectRow"]', function () {
+                                    var total = $('.pdfRowCheckBox input[type="checkbox"], input[id*="chkSelectRow"]').length;
+                                    var checked = $('.pdfRowCheckBox input[type="checkbox"], input[id*="chkSelectRow"]:checked').length;
+                                    $('.pdfSelectAllCheckBox input[type="checkbox"], input[id*="chkSelectAll"]').prop('checked', total > 0 && total === checked);
+                                });
+
+                                function showPdfProgress(done, total, currentName) {
+                                    var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                                    $('#pdfProgressBar').css('width', pct + '%');
+                                    $('#pdfProgressText').text(done + ' of ' + total + ' done');
+                                    $('#pdfProgressCurrentName').text(currentName ? ('Processing: ' + currentName) : '');
+                                }
+
+                                function pollPdfJobStatus(jobId) {
+                                    var poller = setInterval(function () {
+                                        $.ajax({
+                                            url: 'SelectedPdfHandler.ashx?action=status&jobId=' + jobId,
+                                            type: 'GET',
+                                            dataType: 'json'
+                                        }).done(function (status) {
+                                            showPdfProgress(status.done, status.total, status.currentName);
+
+                                            if (status.completed) {
+                                                clearInterval(poller);
+
+                                                if (status.error) {
+                                                    $('#pdfProgressOverlay').hide();
+                                                    alert('PDF generation failed: ' + status.error);
+                                                    return;
+                                                }
+
+                                                if (status.failed > 0 && status.itemErrors && status.itemErrors.length > 0) {
+                                                    var msg = status.failed + ' of ' + status.total + ' record(s) could not be added to the PDF:\n\n' + status.itemErrors.join('\n');
+                                                    if (status.done - status.failed <= 0) {
+                                                        $('#pdfProgressOverlay').hide();
+                                                        alert(msg);
+                                                        return;
+                                                    }
+                                                    alert(msg);
+                                                }
+
+                                                $('#pdfProgressText').text('Download starting...');
+                                                window.location = 'SelectedPdfHandler.ashx?action=download&jobId=' + jobId;
+                                                setTimeout(function () {
+                                                    $('#pdfProgressOverlay').hide();
+                                                }, 1200);
+                                            }
+                                        }).fail(function () {
+                                            clearInterval(poller);
+                                            $('#pdfProgressOverlay').hide();
+                                            alert('Failed to check PDF generation status.');
+                                        });
+                                    }, 1000);
+                                }
+
+                                $(document).on('click', '#btnGenerateSelectedPdf', function () {
+                                    var items = [];
+                                    $('.pdfRowCheckBox input[type="checkbox"]:checked, input[id*="chkSelectRow"]:checked').each(function () {
+                                        var $row = $(this).closest('tr');
+                                        items.push({
+                                            EmpInfoId: $row.data('empinfoid'),
+                                            FinancialYearId: $row.data('financialyearid'),
+                                            OptionInfo: $row.data('optioninfo'),
+                                            FinancialYearDesc: $row.data('financialyeardesc'),
+                                            EmpCode: $row.data('empcode'),
+                                            EmpName: $row.data('empname')
+                                        });
+                                    });
+
+                                    if (items.length === 0) {
+                                        alert('Please select at least one row to generate PDF.');
+                                        return;
+                                    }
+
+                                    var invalidItems = items.filter(function (it) { return !it.EmpInfoId || !it.FinancialYearId; });
+                                    if (invalidItems.length > 0) {
+                                        console.error('Selected rows missing EmpInfoId/FinancialYearId values:', invalidItems);
+                                        alert('Some selected rows are missing required data and were excluded. Check browser console for details.');
+                                        items = items.filter(function (it) { return it.EmpInfoId && it.FinancialYearId; });
+                                    }
+
+                                    if (items.length === 0) {
+                                        return;
+                                    }
+
+                                    if (!confirm('Are you sure you want to generate PDF for ' + items.length + ' selected record(s)?')) {
+                                        return;
+                                    }
+
+                                    showPdfProgress(0, items.length, null);
+                                    $('#pdfProgressOverlay').show();
+
+                                    $.ajax({
+                                        url: 'SelectedPdfHandler.ashx?action=start',
+                                        type: 'POST',
+                                        contentType: 'application/json',
+                                        data: JSON.stringify(items),
+                                        dataType: 'json'
+                                    }).done(function (result) {
+                                        if (!result.jobId) {
+                                            $('#pdfProgressOverlay').hide();
+                                            alert(result.error || 'Failed to start PDF generation.');
+                                            return;
+                                        }
+                                        pollPdfJobStatus(result.jobId);
+                                    }).fail(function () {
+                                        $('#pdfProgressOverlay').hide();
+                                        alert('Failed to start PDF generation.');
+                                    });
+                                });
+                            </script>
                             
                             
                                            <asp:GridView runat="server" AutoGenerateColumns="False" Width="100%" ID="gv_Excel"  CssClass="AddToListCssTable" >
@@ -704,8 +846,8 @@ background-color: #E24F3B !important;
                 </div>
             </ContentTemplate>
                  <Triggers>
-                       <asp:PostBackTrigger ControlID="btnExportToExcel" />  
-        
+                       <asp:PostBackTrigger ControlID="btnExportToExcel" />
+
     </Triggers>
         </asp:UpdatePanel>
         

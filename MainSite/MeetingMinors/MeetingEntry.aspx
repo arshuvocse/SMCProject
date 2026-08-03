@@ -421,8 +421,12 @@
                                                     if (window.MeetingGridA) MeetingGridA.render();
                                                     if (window.MeetingGridB) MeetingGridB.render();
                                                     if (window.MeetingGridDoc) MeetingGridDoc.render();
+                                                    if (window.MeetingGridDocMin) MeetingGridDocMin.render();
 
                                                     refreshChosenWidgets();
+                                                    if (typeof toggleUploadPanel === 'function') {
+                                                        toggleUploadPanel();
+                                                    }
 
                                                     // Initialize flatpickr for time inputs
                                                     $('.flatpickr-time').flatpickr({
@@ -914,7 +918,7 @@
 
                     <h1 class="title" style="font-size: 18px; padding-top: 0px;">
                         <img src="../Report_Pages/app.png" width="20px" />
-                        Meeting Entry </h1>
+                        Minutes/Notice Entry </h1>
                 </div>
                 <div class="page-heading__container float-right d-none d-sm-block">
                     <asp:Button ID="detailsViewButton" Text="List Information " CssClass="btn btn-sm btn-outline-secondary " runat="server" OnClick="detailsViewButton_OnClick" />
@@ -981,20 +985,6 @@
                                                                 </div>
 
                                                                 <div style="padding-top: 5px;"></div>
-                                                                <div class="row">
-                                                                    <div class="col-md-3" style="padding-top: 8px">
-                                                                        <label class="control-label pull-right">
-                                                                            Meeting Note
-:<span style="color: red;" title="please fill out this field"> * </span>
-                                                                        </label>
-                                                                    </div>
-                                                                    <div class="col-md-6">
-                                                                        <asp:TextBox runat="server" ID="txtMeetingpurpose" class="form-control" TextMode="MultiLine" Rows="3" />
-                                                                    </div>
-                                                                </div>
-
-                                                                
-                                                                <div style="padding-top: 5px;"></div>
                                                                  <div class="row">
                                                                     <div class="col-md-3" style="padding-top: 8px">
                                                                         <label class="control-label pull-right">
@@ -1003,7 +993,7 @@
                                                                     </div>
                                                                     <div class="col-md-6" style="margin-top:6px">
                                                                          
-                                                                        <asp:RadioButtonList runat="server" ID="rbNotice" CssClass="chkChoice" RepeatDirection="Horizontal" >
+                                                                        <asp:RadioButtonList runat="server" ID="rbNotice" Visible="false" CssClass="chkChoice" RepeatDirection="Horizontal" >
                                                                               <asp:ListItem Selected="True" Value="1">Yes</asp:ListItem>
       <asp:ListItem Value="2">No</asp:ListItem>
                                                                         </asp:RadioButtonList>
@@ -1054,6 +1044,16 @@
                                                             </div>
                                                         </div>
                                                         <div class="col-md-6">
+
+                                                            <div class="row">
+                                                                <div class="col-md-3" style="padding-top: 8px">
+                                                                    <label class="control-label pull-right">Meeting Number:</label>
+                                                                </div>
+                                                                <div class="col-md-6">
+                                                                    <asp:TextBox runat="server" ID="txtMeetingNo" class="form-control form-control-sm" />
+                                                                </div>
+                                                            </div>
+                                                            <div style="padding-top: 5px;"></div>
 
                                                             <div class="row">
                                                                 <div class="col-md-3" style="padding-top: 8px">
@@ -1121,6 +1121,49 @@
 
                                                     <div style="padding-top: 15px;"></div>
 
+                                                    <div class="row" style="display:none;">
+                                                         <h2 class="blue title-widget">Add Employees</h2>
+
+                                                         <div class="col-md-4"></div>
+                                                     </div>
+
+                                                     <div class="row" style="display:none;">
+
+
+                                                         <div class="col-md-12" style="display:none;">
+
+                                                             <asp:UpdatePanel runat="server">
+                                                                 <ContentTemplate>
+                                                                     <asp:UpdateProgress ID="UpdateProgress5" runat="server" ClientIDMode="Static" DisplayAfter="0" DynamicLayout="true">
+                                                                         <ProgressTemplate>
+                                                                             <div class="divWaiting">
+                                                                                 <asp:Image ID="imgWait1" CssClass="position-set" runat="server" ImageAlign="Middle" ImageUrl="~/Assets/img/progress-bar-opt.gif" Width="120px" Height="120px" />
+                                                                             </div>
+                                                                         </ProgressTemplate>
+                                                                     </asp:UpdateProgress>
+                                                                                     <table id="gridA_Table" width="100%" class="blueTableNew">
+                                                                                         <thead>
+                                                                                             <tr>
+                                                                                                 <th>SL#</th>
+                                                                                                 <th>Type</th>
+                                                                                                 <th>Company</th>
+                                                                                                 <th>Employee Name</th>
+                                                                                                 <th>Designation</th>
+                                                                                                 <th>Position</th>
+                                                                                                 <th>Actions</th>
+                                                                                             </tr>
+                                                                                         </thead>
+                                                                                         <tbody id="gridA_Body"></tbody>
+                                                                                     </table>
+                                                                </ContentTemplate>
+                                                            </asp:UpdatePanel>
+
+
+                                                        </div>
+                                                    </div>
+
+                                                    <br />
+
                                                     <fieldset class="for-panel" style="margin-top: 15px; margin-bottom: 15px;">
                                                         <legend>Meeting Location</legend>
                                                         <div class="row mb-3">
@@ -1135,97 +1178,109 @@
                                                                 </asp:RadioButtonList>
                                                             </div>
                                                         </div>
-                                                             <div class="row">
-                                                                 <div class="col-md-8 offset-md-2 location-panel-office">
-                                                                     <h2 class="blue title-widget" style="font-size: 14px; margin-bottom: 10px;">Office Premisis</h2>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Company:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlCompanyLocation_OnSelectedIndexChanged" ID="ddlCompanyLocation" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                     <div style="padding-top: 5px;"></div>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Office:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlOffice_OnSelectedIndexChanged" ID="ddlOffice" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                     <div style="padding-top: 5px;"></div>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Location:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:DropDownList runat="server" ID="ddlLocation" AutoPostBack="True" OnSelectedIndexChanged="ddlLocation_OnSelectedIndexChanged" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                     <div style="padding-top: 5px;"></div>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Floor:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlFloor_OnSelectedIndexChanged" ID="ddlFloor" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                     <div style="padding-top: 5px;"></div>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Meeting Room:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlMettingRoomName_OnSelectedIndexChanged" ID="ddlMettingRoomName" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                     <div style="padding-top: 5px;"></div>
-                                                                     <div class="row" style="display: none;">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Capacity:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:TextBox runat="server" ID="txtCapacity" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                 </div>
-                                                                 <div class="col-md-8 offset-md-2 location-panel-outer">
-                                                                     <h2 class="blue title-widget" style="font-size: 14px; margin-bottom: 10px;">Outer Premisis</h2>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Location:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:TextBox runat="server" ID="txtLocation" CssClass="form-control form-control-sm" />
-                                                                         </div>
-                                                                     </div>
-                                                                     <div style="padding-top: 5px;"></div>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Description:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:TextBox runat="server" TextMode="MultiLine" Rows="2" ID="txtDescription" CssClass="form-control" />
-                                                                         </div>
-                                                                     </div>
-                                                                 </div>
-                                                                 <div class="col-md-8 offset-md-2 location-panel-virtual">
-                                                                     <h2 class="blue title-widget" style="font-size: 14px; margin-bottom: 10px;">Virtual Meeting</h2>
-                                                                     <div class="row">
-                                                                         <div class="col-md-4" style="padding-top: 8px">
-                                                                             <label class="control-label pull-right">Remarks:</label>
-                                                                         </div>
-                                                                         <div class="col-md-8">
-                                                                             <asp:TextBox runat="server" ID="txtRemarks" CssClass="form-control" TextMode="MultiLine" Rows="3" />
-                                                                         </div>
-                                                                     </div>
-                                                                 </div>
-                                                             </div>
-                                                    </fieldset>
-                                                    <div class="row">
+                                                              <div class="row">
+                                                                  <div class="col-md-8 offset-md-2 location-panel-office">
+                                                                      <h2 class="blue title-widget" style="font-size: 14px; margin-bottom: 10px;">Office Premisis</h2>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Company:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlCompanyLocation_OnSelectedIndexChanged" ID="ddlCompanyLocation" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                      <div style="padding-top: 5px;"></div>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Office:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlOffice_OnSelectedIndexChanged" ID="ddlOffice" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                      <div style="padding-top: 5px;"></div>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Location:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:DropDownList runat="server" ID="ddlLocation" AutoPostBack="True" OnSelectedIndexChanged="ddlLocation_OnSelectedIndexChanged" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                      <div style="padding-top: 5px;"></div>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Floor:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlFloor_OnSelectedIndexChanged" ID="ddlFloor" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                      <div style="padding-top: 5px;"></div>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Meeting Room:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:DropDownList runat="server" AutoPostBack="True" OnSelectedIndexChanged="ddlMettingRoomName_OnSelectedIndexChanged" ID="ddlMettingRoomName" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                      <div style="padding-top: 5px;"></div>
+                                                                      <div class="row" style="display: none;">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Capacity:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:TextBox runat="server" ID="txtCapacity" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                  </div>
+                                                                  <div class="col-md-8 offset-md-2 location-panel-outer">
+                                                                      <h2 class="blue title-widget" style="font-size: 14px; margin-bottom: 10px;">Outer Premisis</h2>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Location:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:TextBox runat="server" ID="txtLocation" CssClass="form-control form-control-sm" />
+                                                                          </div>
+                                                                      </div>
+                                                                      <div style="padding-top: 5px;"></div>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Description:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:TextBox runat="server" TextMode="MultiLine" Rows="2" ID="txtDescription" CssClass="form-control" />
+                                                                          </div>
+                                                                      </div>
+                                                                  </div>
+                                                                  <div class="col-md-8 offset-md-2 location-panel-virtual">
+                                                                      <h2 class="blue title-widget" style="font-size: 14px; margin-bottom: 10px;">Virtual Meeting</h2>
+                                                                      <div class="row">
+                                                                          <div class="col-md-4" style="padding-top: 8px">
+                                                                              <label class="control-label pull-right">Remarks:</label>
+                                                                          </div>
+                                                                          <div class="col-md-8">
+                                                                              <asp:TextBox runat="server" ID="txtRemarks" CssClass="form-control" TextMode="MultiLine" Rows="3" />
+                                                                          </div>
+                                                                      </div>
+                                                                  </div>
+                                                              </div>
+                                                     </fieldset>
+
+                                                     <div class="row mb-3 mt-3" style="padding: 12px 0;">
+                                                         <div class="col-md-2" style="padding-top: 8px">
+                                                             <label class="control-label pull-right" style="font-weight: bold;">Entry Type:</label>
+                                                         </div>
+                                                         <div class="col-md-10">
+                                                             <asp:RadioButtonList runat="server" ID="rbEntryType" CssClass="chkChoice" RepeatDirection="Horizontal" onclick="toggleUploadPanel();" onchange="toggleUploadPanel();">
+                                                                 <asp:ListItem Selected="True" Value="Notice">Notice</asp:ListItem>
+                                                                 <asp:ListItem Value="Minutes">Minutes</asp:ListItem>
+                                                             </asp:RadioButtonList>
+                                                         </div>
+                                                     </div>
+                                                    <div class="row" style="display:none;">
                                                         <h2 class="blue title-widget">Members List</h2>
 
                                                         <div class="col-md-12">
@@ -1251,49 +1306,6 @@
                                                                         </thead>
                                                                         <tbody id="gridB_Body"></tbody>
                                                                     </table>
-                                                                </ContentTemplate>
-                                                            </asp:UpdatePanel>
-
-
-                                                        </div>
-                                                    </div>
-
-                                                    <br />
-
-                                                    <div class="row">
-                                                         <h2 class="blue title-widget">Add Employees</h2>
-
-                                                         <div class="col-md-4"></div>
-                                                     </div>
-
-                                                     <div class="row">
-
-
-                                                         <div class="col-md-12">
-
-                                                             <asp:UpdatePanel runat="server">
-                                                                 <ContentTemplate>
-                                                                     <asp:UpdateProgress ID="UpdateProgress5" runat="server" ClientIDMode="Static" DisplayAfter="0" DynamicLayout="true">
-                                                                         <ProgressTemplate>
-                                                                             <div class="divWaiting">
-                                                                                 <asp:Image ID="imgWait1" CssClass="position-set" runat="server" ImageAlign="Middle" ImageUrl="~/Assets/img/progress-bar-opt.gif" Width="120px" Height="120px" />
-                                                                             </div>
-                                                                         </ProgressTemplate>
-                                                                     </asp:UpdateProgress>
-                                                                                     <table id="gridA_Table" width="100%" class="blueTableNew">
-                                                                                         <thead>
-                                                                                             <tr>
-                                                                                                 <th>SL#</th>
-                                                                                                 <th>Type</th>
-                                                                                                 <th>Company</th>
-                                                                                                 <th>Employee Name</th>
-                                                                                                 <th>Designation</th>
-                                                                                                 <th>Position</th>
-                                                                                                 <th>Actions</th>
-                                                                                             </tr>
-                                                                                         </thead>
-                                                                                         <tbody id="gridA_Body"></tbody>
-                                                                                     </table>
                                                                 </ContentTemplate>
                                                             </asp:UpdatePanel>
 
@@ -1486,8 +1498,9 @@
                                                     </script>
                                                     <asp:UpdatePanel runat="server" UpdateMode="Conditional">
                                                         <ContentTemplate>
+                                                            <div id="divNoticeUpload">
                                                             <fieldset class="for-panel">
-                                                                <legend>Document </legend>
+                                                                <legend id="docSectionLegend">Attached Notice Documents</legend>
                                                                 <div class="row">
 
 
@@ -1505,8 +1518,8 @@
                                                                                 <br />
                                                                                 <input type="button" class="btn btn-sm  btn-info" id="btnUpload" value="Upload Document" />
                                                                                 <asp:LinkButton runat="server" Visible="False" OnClick="btnDocUp_OnClick" ID="btnDocUp" CssClass="btn btn-sm  btn-info">
-                                                          
-                                                      
+
+
               &nbsp;    <span class="btn-label"><i class="fa fa-upload"></i></span>  &nbsp;   &nbsp;Upload Document
                                                                                 </asp:LinkButton>
                                                                                 <br />
@@ -1525,15 +1538,6 @@
 
 
                                                                     <div class="col-4">
-                                                                        <div class="form-group">
-                                                                            <label>Summary Note<span style="color: red;" title="please fill out this field"> * </span></label>
-                                                                            <div>
-
-                                                                                <asp:TextBox runat="server" ID="txtSummaryNote" TextMode="MultiLine" Rows="2" class="form-control" />
-
-                                                                            </div>
-                                                                        </div>
-
                                                                         <div class="form-group">
                                                                             <asp:LinkButton runat="server" ID="brnAddDoc" OnClick="brnAddDoc_OnClick" CssClass="btn btn-success   btn-sm pull-right"><span aria-hidden="true" class="fa fa-plus"></span>  &nbsp; Add to List </asp:LinkButton>
                                                                         </div>
@@ -1561,6 +1565,82 @@
                                                                     </div>
                                                                 </div>
                                                             </fieldset>
+                                                            <fieldset class="for-panel" style="margin-top: 15px;">
+                                                                <legend>Mail</legend>
+                                                                <div class="row">
+                                                                    <div class="col-md-1" style="padding-top: 8px">
+                                                                        <asp:CheckBox runat="server" ID="chkSendMail" Text="Mail:" CssClass="chkChoice" />
+                                                                    </div>
+                                                                    <div class="col-md-6">
+                                                                        <label class="control-label">Body</label>
+                                                                        <asp:TextBox runat="server" ID="txtMailBody" TextMode="MultiLine" Rows="3" CssClass="form-control" />
+                                                                    </div>
+                                                                    <div class="col-md-5">
+                                                                        <label class="control-label">Mail Address:</label>
+                                                                        <asp:TextBox runat="server" ID="txtMailAddress" TextMode="MultiLine" Rows="2" CssClass="form-control" ToolTip="Comma separated mail addresses. Auto filled from company members, editable." />
+                                                                    </div>
+                                                                </div>
+                                                            </fieldset>
+                                                            </div>
+
+                                                            <div id="divMinutesUpload" style="display:none">
+                                                            <fieldset class="for-panel">
+                                                                <legend>Attached Meeting Minutes</legend>
+                                                                <div class="row">
+
+                                                                    <asp:HiddenField runat="server" ID="hfDocFileNameMin" />
+
+                                                                    <asp:HiddenField runat="server" ID="hfDocFileMin" />
+                                                                    <div class="col-4">
+                                                                        <div class="form-group">
+                                                                            <label>Document Upload<span style="color: red;" title="please fill out this field"> * </span></label>
+                                                                            <div>
+                                                                                <input type="file" name="postedFileMin" class="form-control form-control-sm" />
+                                                                                <asp:FileUpload ID="FUDocumentMin" Visible="False" CssClass="form-control form-control-sm" runat="server" />
+                                                                                <br />
+                                                                                <input type="button" class="btn btn-sm  btn-info" id="btnUploadMin" value="Upload Document" />
+                                                                                <asp:LinkButton runat="server" Visible="False" OnClick="btnDocUpMin_OnClick" ID="btnDocUpMin" CssClass="btn btn-sm  btn-info">
+              &nbsp;    <span class="btn-label"><i class="fa fa-upload"></i></span>  &nbsp;   &nbsp;Upload Document
+                                                                                </asp:LinkButton>
+                                                                                <br />
+                                                                                <progress id="fileProgressMin" style="display: none"></progress>
+                                                                                <br />
+
+                                                                                <span id="lblMessageMin" style="color: Green"></span>
+                                                                                <asp:HyperLink ID="HyperLink2Min" Visible="False" runat="server"
+                                                                                    Target="_blank" ToolTip="Click to Show Document"></asp:HyperLink>
+
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <div class="col-4">
+                                                                        <div class="form-group">
+                                                                            <asp:LinkButton runat="server" ID="brnAddDocMin" OnClick="brnAddDocMin_OnClick" CssClass="btn btn-success   btn-sm pull-right"><span aria-hidden="true" class="fa fa-plus"></span>  &nbsp; Add to List </asp:LinkButton>
+                                                                        </div>
+                                                                    </div>
+
+                                                                </div>
+                                                                <br />
+                                                                <div class="row">
+                                                                    <div class="col-md-8">
+
+                                                                        <table id="gridDocMin_Table" width="100%" class="AddToListCssTable">
+                                                                            <thead>
+                                                                                <tr>
+                                                                                    <th>SL#</th>
+                                                                                    <th>Document</th>
+                                                                                    <th>Summary Note</th>
+                                                                                    <th>Remove</th>
+                                                                                </tr>
+                                                                            </thead>
+                                                                            <tbody id="gridDocMin_Body"></tbody>
+                                                                        </table>
+
+                                                                    </div>
+                                                                </div>
+                                                            </fieldset>
+                                                            </div>
 
                                                         </ContentTemplate>
 
@@ -1568,15 +1648,16 @@
                                                         <Triggers>
 
                                                             <asp:PostBackTrigger ControlID="btnDocUp" />
+                                                            <asp:PostBackTrigger ControlID="btnDocUpMin" />
 
                                                         </Triggers>
                                                     </asp:UpdatePanel>
 
-                                                    <div class="row" style="margin-top: 20px; margin-bottom: 10px;">
-                                                        <div class="col-md-12 text-left">
+                                                    <div class="row" style="margin-top: 25px; margin-bottom: 15px;">
+                                                        <div class="col-md-12 text-center">
                                                             <asp:LinkButton ID="submitButton" Visible="False" OnClick="btnSave_OnClick"
                                                                 OnClientClick="return handleMeetingGridsSave() &amp;&amp; confirm('Are you sure you want to Submit ?')"
-                                                                CssClass="btn btn-lg btn-info" runat="server">&nbsp; Submit</asp:LinkButton>
+                                                                CssClass="btn btn-info px-4 py-2" style="background-color: #0083B0; border-color: #0083B0; font-weight: bold; min-width: 140px;" runat="server">Submit</asp:LinkButton>
                                                             <asp:HiddenField runat="server" ID="id_mastetID" />
                                                             <asp:HiddenField runat="server" ID="hfGridA_Json" />
                                                             <asp:HiddenField runat="server" ID="hfGridB_Json" />
@@ -1906,6 +1987,44 @@
                     });
                 });
 
+                $("body").on("click", "#btnUploadMin", function () {
+                    $.ajax({
+                        url: '/HandlerDoc.ashx',
+                        type: 'POST',
+                        data: new FormData($('form')[0]),
+                        cache: false,
+                        contentType: false,
+                        processData: false,
+                        success: function (file) {
+                            $("#cpFormBody_hfDocFileMin").val('');
+                            $("#cpFormBody_hfDocFileNameMin").val('');
+                            $("#fileProgressMin").hide();
+                            $("#lblMessageMin").html("<b>" + file.name + "</b> has been uploaded.");
+                            $("#cpFormBody_hfDocFileMin").val(file.dbfilename);
+                            $("#cpFormBody_hfDocFileNameMin").val(file.name);
+                            if (window.updateMeetingWizardNextState) {
+                                window.updateMeetingWizardNextState();
+                            }
+
+                        },
+                        xhr: function () {
+                            var fileXhr = $.ajaxSettings.xhr();
+                            if (fileXhr.upload) {
+                                $("#fileProgressMin").show();
+                                fileXhr.upload.addEventListener("progress", function (e) {
+                                    if (e.lengthComputable) {
+                                        $("#fileProgressMin").attr({
+                                            value: e.loaded,
+                                            max: e.total
+                                        });
+                                    }
+                                }, false);
+                            }
+                            return fileXhr;
+                        }
+                    });
+                });
+
 
 
 
@@ -1919,7 +2038,7 @@
                         category: '<%= ddlCategory.ClientID %>',
                         subCommitteeContainer: '<%= DivSubCommitte.ClientID %>',
                         subCommittee: '<%= ddlSubCommittee.ClientID %>',
-                        meetingNote: '<%= txtMeetingpurpose.ClientID %>',
+                        meetingNo: '<%= txtMeetingNo.ClientID %>',
                         meetingDate: '<%= txtMeetingDate.ClientID %>'
                     };
 
@@ -1943,7 +2062,8 @@
                     }
 
                     function hasDocumentInList() {
-                        return !!window.MeetingGridDoc && MeetingGridDoc.rows.length > 0;
+                        return (!!window.MeetingGridDoc && MeetingGridDoc.rows.length > 0)
+                            || (!!window.MeetingGridDocMin && MeetingGridDocMin.rows.length > 0);
                     }
 
                     function currentStepNumber() {
@@ -1963,7 +2083,7 @@
                                 && hasText(ids.title)
                                 && hasSelection(ids.category)
                                 && subCommitteeValid
-                                && hasText(ids.meetingNote)
+                                && hasText(ids.meetingNo)
                                 && hasText(ids.meetingDate);
                         }
 
@@ -2078,15 +2198,45 @@
                         if (virtualPanel) virtualPanel.style.display = (selectedVal === 'Virtual') ? '' : 'none';
                     }
 
+                    // Entry Type (Notice/Minutes) picks which upload panel is visible.
+                    function toggleUploadPanel() {
+                        var selectedVal = 'Notice';
+                        var $rb = $('#<%= rbEntryType.ClientID %>');
+                        var $checked = $rb.find('input[type="radio"]:checked');
+                        if ($checked.length === 0) {
+                            $checked = $('input[type="radio"][name*="rbEntryType"]:checked');
+                        }
+                        if ($checked.length > 0) {
+                            selectedVal = $checked.val() || 'Notice';
+                        }
+
+                        var isMinutes = (String(selectedVal).toLowerCase() === 'minutes');
+                        if (isMinutes) {
+                            $('#divNoticeUpload').hide();
+                            $('#divMinutesUpload').show();
+                        } else {
+                            $('#divNoticeUpload').show();
+                            $('#divMinutesUpload').hide();
+                        }
+                    }
+                    window.toggleUploadPanel = toggleUploadPanel;
+
+                    // Event delegation for clicks/changes anywhere on radio button or label
+                    $(document).on('change click', '#<%= rbEntryType.ClientID %> input, #<%= rbEntryType.ClientID %> label, input[name*="rbEntryType"]', function () {
+                        window.setTimeout(toggleUploadPanel, 10);
+                    });
+
                     function initializeMeetingWizardValidation() {
                         window.setTimeout(updateNextState, 0);
                         applyLocationVisibility();
+                        toggleUploadPanel();
 
                         if (window.Sys && Sys.WebForms && Sys.WebForms.PageRequestManager) {
                             var pageRequestManager = Sys.WebForms.PageRequestManager.getInstance();
                             pageRequestManager.add_endRequest(function () {
                                 window.setTimeout(updateNextState, 0);
                                 applyLocationVisibility();
+                                toggleUploadPanel();
                             });
                         }
                     }
@@ -2535,7 +2685,7 @@
                 // row (after the server round-trip that runs OCR) doesn't need a full GridView
                 // rebind. Server emits MeetingGridDoc.addRow(...)/hydrate(...) via
                 // ScriptManager.RegisterStartupScript; removal never needs the server at all.
-                window.MeetingGridDoc = (function () {
+                function createMeetingDocGrid(bodyElementId) {
                     var rows = [];
 
                     function rowHtml(r, idx) {
@@ -2549,7 +2699,7 @@
                     }
 
                     function render() {
-                        var body = document.getElementById('gridDoc_Body');
+                        var body = document.getElementById(bodyElementId);
                         if (!body) return;
                         body.innerHTML = rows.map(rowHtml).join('');
                     }
@@ -2570,7 +2720,10 @@
                         },
                         render: render
                     };
-                })();
+                }
+
+                window.MeetingGridDoc = createMeetingDocGrid('gridDoc_Body');
+                window.MeetingGridDocMin = createMeetingDocGrid('gridDocMin_Body');
 
                 // Structural changes (add/remove row) — these re-render, so Chosen (on Grid B's
                 // Position <select>) gets destroyed/recreated only here, never on every keystroke.
@@ -2591,7 +2744,13 @@
                             MeetingGridB.removeRow(idx);
                             break;
                         case 'removeDoc':
-                            MeetingGridDoc.removeRow(idx);
+                            var docRowEl = btn.closest('tr');
+                            var docBody = docRowEl ? docRowEl.parentElement : null;
+                            if (docBody && docBody.id === 'gridDocMin_Body') {
+                                MeetingGridDocMin.removeRow(idx);
+                            } else {
+                                MeetingGridDoc.removeRow(idx);
+                            }
                             break;
                     }
 
@@ -2688,7 +2847,7 @@
                     var hfDoc = document.getElementById('<%= hfGridDoc_Json.ClientID %>');
                     if (hfA) hfA.value = JSON.stringify(MeetingGridA.rows);
                     if (hfB) hfB.value = JSON.stringify(MeetingGridB.rows);
-                    if (hfDoc) hfDoc.value = JSON.stringify(MeetingGridDoc.rows);
+                    if (hfDoc) hfDoc.value = JSON.stringify(MeetingGridDoc.rows.concat(MeetingGridDocMin.rows));
                     return true;
                 }
             </script>

@@ -2377,12 +2377,12 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
             var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
             $.ajax({
                 type: "POST",
-                url: "BSCOKRDetailsView.aspx/GetAppraisalFinalStatus",
+                url: "BSCOKRDetailsView.aspx/GetAppraisalScores",
                 data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                success: function (response) {
-                   if (response.d.success) {
+                   if (response.d && response.d.success) {
                        // Update UI elements with returned values using ClientID
                        $("#<%= partAScore.ClientID %>").text(response.d.partA);
                 $("#<%= partBScore.ClientID %>").text(response.d.partB);

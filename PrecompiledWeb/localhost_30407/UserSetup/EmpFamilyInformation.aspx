@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="UserSetup_EmpFamilyInformation, App_Web_oufnci3b" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="UserSetup_EmpFamilyInformation, App_Web_0bdffcl5" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
     

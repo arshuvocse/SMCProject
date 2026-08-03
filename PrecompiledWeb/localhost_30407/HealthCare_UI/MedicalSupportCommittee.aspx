@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="HealthCare_UI_MedicalSupportCommittee, App_Web_bhlzhwvy" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="HealthCare_UI_MedicalSupportCommittee, App_Web_eb32zqzs" %>
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     
     

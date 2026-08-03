@@ -1,4 +1,4 @@
-<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Appraisal_BSCOKRSelfKPI, App_Web_tubs4o0p" %>
+<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Appraisal_BSCOKRSelfKPI, App_Web_545fh4iy" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
@@ -30,6 +30,14 @@
             <div class="card-body">
                      <%--      <div id="coverScreen" class="LockOn">
 </div>--%>
+
+                <div id="pageLoadOverlay" class="page-load-overlay">
+                    <div class="page-load-overlay__box">
+                        <div class="page-load-overlay__spinner"></div>
+                        <div class="page-load-overlay__text" id="pageLoadOverlayText">Loading data, please wait...</div>
+                    </div>
+                </div>
+
                 <style>
     .fixed-width-textarea {
         width: 235px;
@@ -38,6 +46,56 @@
      .fixed-widthInitiative-textarea {
      width: 165px;
  }
+
+    .page-load-overlay {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 255, 255, 0.85);
+        z-index: 99999;
+    }
+
+    .page-load-overlay__box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 28px 36px;
+        background: #ffffff;
+        border-radius: 8px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    }
+
+    .page-load-overlay__spinner {
+        width: 46px;
+        height: 46px;
+        border: 4px solid #d8e6f2;
+        border-top-color: #07619D;
+        border-radius: 50%;
+        animation: pageLoadSpin 0.8s linear infinite;
+        margin-bottom: 14px;
+    }
+
+    .page-load-overlay__text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #07619D;
+        letter-spacing: 0.2px;
+    }
+
+    @keyframes pageLoadSpin {
+        to { transform: rotate(360deg); }
+    }
+
+    body.saving-in-progress #btnDraft,
+    body.saving-in-progress #btnSubmit {
+        pointer-events: none;
+        opacity: 0.65;
+    }
 </style>
                 <style>
                     .thead-dark th {
@@ -451,9 +509,15 @@
 
           
 
+            showPageLoadOverlay('Loading data, please wait...');
             EmployeeInfo();
-            KPIFuncInfo();
-            PartBFuncInfo();
+            $.when(KPIFuncInfo(), PartBFuncInfo()).done(function () {
+                existingDataLoadReady = true;
+            }).fail(function () {
+                alert('Failed to load existing Functional/Behavioral data. Please reload the page before saving, otherwise your previously saved entries may be lost.');
+            }).always(function () {
+                hidePageLoadOverlay();
+            });
 
             // Toggle Nested Table Visibility
 
@@ -605,6 +669,19 @@
         });
 
 
+
+        function showPageLoadOverlay(message) {
+            if (message) {
+                $('#pageLoadOverlayText').text(message);
+            }
+            $('#pageLoadOverlay').css('display', 'flex');
+            $('body').addClass('saving-in-progress');
+        }
+
+        function hidePageLoadOverlay() {
+            $('#pageLoadOverlay').hide();
+            $('body').removeClass('saving-in-progress');
+        }
 
         // Handle the radio button change event
 
@@ -882,7 +959,14 @@
             return urlParams.get(name);
         }
 
+        var existingDataLoadReady = false;
+
         function submitData(actionType) {
+
+            if (!existingDataLoadReady) {
+                alert('Please wait, existing data is still loading. Try again in a moment.');
+                return;
+            }
 
             var isPartAValid = true;
 
@@ -972,14 +1056,15 @@
                 var Comments = $('#txt_Comments').length ? $('#txt_Comments').val() : '';
                 var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
                 var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+                showPageLoadOverlay(actionType === 'Draft' ? 'Saving draft, please wait...' : 'Submitting, please wait...');
                 $.ajax({
                     type: "POST",
                     url: "BSCOKRSelfKPI.aspx/SaveData",
-                    data: JSON.stringify({ 
-                        FuncData: funcRowsData, 
-                        PartBData: partBRowsData, 
-                        actionType: actionType, 
-                        Comments: Comments, 
+                    data: JSON.stringify({
+                        FuncData: funcRowsData,
+                        PartBData: partBRowsData,
+                        actionType: actionType,
+                        Comments: Comments,
                         Frm: 'User',
                         empInfoId: empInfoId,
                         financialYearId: financialYearId
@@ -993,10 +1078,12 @@
                             alert(resultData.Message);
                             window.location.href = 'BSCOKRAppraisalSelfList.aspx';
                         } else {
+                            hidePageLoadOverlay();
                             alert('Error: ' + resultData.Message);
                         }
                     },
                     error: function (xhr, status, error) {
+                        hidePageLoadOverlay();
                         console.error("Error:", error);
                         alert('An error occurred: ' + error);
                     }
@@ -1074,7 +1161,7 @@
         function KPIFuncInfo() {
             var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
             var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
-            $.ajax({
+            return $.ajax({
                 type: "POST",
                 url: "BSCSelfFunctionalApproval.aspx/GetFuncDataList",
                 data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),
@@ -1344,7 +1431,7 @@
         function PartBFuncInfo() {
             var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
             var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
-            $.ajax({
+            return $.ajax({
                 type: "POST",
                 url: "BSCSelfFunctionalApproval.aspx/GetPartBDataList", // Update this URL to your actual web service
                 data: JSON.stringify({ empInfoId: empInfoId, financialYearId: financialYearId }),

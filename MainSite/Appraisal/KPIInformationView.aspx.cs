@@ -4,12 +4,15 @@ using System.Collections.Generic;
 using System.Data;
 using System.IdentityModel.Protocols.WSTrust;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Web;
 using System.Web.UI;
 using System.Web.UI.HtmlControls;
 using System.Web.UI.WebControls;
 using System.Workflow.Activities;
+using CrystalDecisions.CrystalReports.Engine;
+using CrystalDecisions.Shared;
 using DAL.Appraisal;
 using DAL.COMMON_DAL;
 using DAL.Permission_DAL;
@@ -1227,6 +1230,27 @@ public partial class Appraisal_KPIInformationView : System.Web.UI.Page
             }
         }
     }
+    protected void gv_JdBoard_RowDataBound(object sender, GridViewRowEventArgs e)
+    {
+        if (e.Row.RowType != DataControlRowType.DataRow)
+        {
+            return;
+        }
+
+        DataRowView drv = e.Row.DataItem as DataRowView;
+        if (drv == null)
+        {
+            return;
+        }
+
+        e.Row.Attributes["data-empinfoid"] = drv["EmpInfoId"] == DBNull.Value ? "" : Convert.ToString(drv["EmpInfoId"]);
+        e.Row.Attributes["data-financialyearid"] = drv["FinancialYearId"] == DBNull.Value ? "" : Convert.ToString(drv["FinancialYearId"]);
+        e.Row.Attributes["data-optioninfo"] = drv["OptionInfo"] == DBNull.Value ? "" : Convert.ToString(drv["OptionInfo"]);
+        e.Row.Attributes["data-financialyeardesc"] = drv["FinancialYearDesc"] == DBNull.Value ? "" : Convert.ToString(drv["FinancialYearDesc"]);
+        e.Row.Attributes["data-empcode"] = drv["EmpMasterCode"] == DBNull.Value ? "" : Convert.ToString(drv["EmpMasterCode"]);
+        e.Row.Attributes["data-empname"] = drv["EmpllName"] == DBNull.Value ? "" : Convert.ToString(drv["EmpllName"]);
+    }
+
     protected void gv_DocumentUpload_PreRender(object sender, EventArgs e)
     {
         GridView gv = (GridView)sender;
@@ -1236,6 +1260,16 @@ public partial class Appraisal_KPIInformationView : System.Web.UI.Page
         {
             //Force GridView to use <thead> instead of <tbody> - 11/03/2013 - MCR.
             gv.HeaderRow.TableSection = TableRowSection.TableHeader;
+        }
+
+        if (gv.ID == "gv_JdBoard" && gv.HeaderRow != null)
+        {
+            CheckBox chkSelectAll = (CheckBox)gv.HeaderRow.FindControl("chkSelectAll");
+            if (chkSelectAll != null)
+            {
+                chkSelectAll.Attributes["onclick"] =
+                    "var cbs = document.getElementsByClassName('pdfRowCheckBox'); for (var i = 0; i < cbs.length; i++) { cbs[i].checked = this.checked; }";
+            }
         }
     }
     protected void btnApprisalCancel_OnClick(object sender, EventArgs e)

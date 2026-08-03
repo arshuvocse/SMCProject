@@ -512,4 +512,6 @@ d:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\bin\Debug\EntityFramework.SqlS
 d:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\bin\Debug\itextsharp.xml
 d:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\obj\Debug\DAO.dll
 d:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\obj\Debug\DAO.pdb
-d:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\obj\Debug\DAO.csprojResolveAssemblyReference.cache
+D:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\obj\Debug\DAO.csproj.AssemblyReference.cache
+D:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\obj\Debug\DAO.csproj.CoreCompileInputs.cache
+D:\CSTL_Projects\SMC\HRIS\HRIS_Web\SMCProject\DAO\obj\Debug\DAO.csproj.Up2Date

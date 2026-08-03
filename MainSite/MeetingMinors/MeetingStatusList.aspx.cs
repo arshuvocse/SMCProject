@@ -98,6 +98,15 @@ public partial class MeetingMinors_MeetingStatusList : System.Web.UI.Page
                 query.Append(string.Format(" AND mas.Classification = '{0}'", ddlClassificationSearch.SelectedValue.Replace("'", "''").Trim()));
             }
 
+            if (chkEntryTypeNotice.Checked && !chkEntryTypeMinutes.Checked)
+            {
+                query.Append(" AND mas.IsNotice = 1");
+            }
+            else if (chkEntryTypeMinutes.Checked && !chkEntryTypeNotice.Checked)
+            {
+                query.Append(" AND (mas.IsNotice = 0 OR mas.IsNotice IS NULL)");
+            }
+
             DateTime tempDate;
             if (DateTime.TryParse(txtMeetingDateFrom.Text, out tempDate))
             {

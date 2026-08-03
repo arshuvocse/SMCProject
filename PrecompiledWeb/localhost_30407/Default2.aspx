@@ -1,4 +1,4 @@
-﻿<%@ page language="C#" autoeventwireup="true" inherits="Default2, App_Web_lyziluvr" %>
+﻿<%@ page language="C#" autoeventwireup="true" inherits="Default2, App_Web_rx3wsvx5" %>
 
 <!DOCTYPE html>
 

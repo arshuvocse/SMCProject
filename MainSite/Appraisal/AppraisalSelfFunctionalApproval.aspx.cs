@@ -1375,6 +1375,11 @@ public partial class Appraisal_AppraisalSelfFunctionalApproval : System.Web.UI.P
                         {
                             aMasterApp.ActionStatus = "Review";
 
+                            // Wrap the status update together with all downstream writes in this branch in one transaction
+                            // (TransactionScope() defaults to joining the ambient transaction, so the nested scopes below
+                            // enlist here too) so a failure anywhere rolls back the ActionStatus change as well.
+                            using (TransactionScope outerScopeReview = new TransactionScope())
+                            {
                             bool status = _appPartA.UpdateContractural(aMasterApp);
                             if (status)
                             {
@@ -1526,11 +1531,18 @@ please login with the below link.<br/><br/>   http://182.160.103.234:8088/
                                     }
                                 }
                             }
+                            outerScopeReview.Complete();
+                            }
                         }
                         else
                         {
 
                             aMasterApp.ActionStatus = "Approved";
+
+                            // Same reasoning as the Review branch above: wrap the status update with the rest of this
+                            // branch's writes in one transaction so a failure anywhere rolls back everything together.
+                            using (TransactionScope outerScopeApproved = new TransactionScope())
+                            {
                             bool status = _appPartA.UpdateContractural(aMasterApp);
 
                             if (status)
@@ -1681,7 +1693,8 @@ please login with the below link.<br/><br/>   http://182.160.103.234:8088/
                                     }
                                 }
 
-
+                            }
+                            outerScopeApproved.Complete();
                             }
                         }
                     }
@@ -1695,6 +1708,11 @@ please login with the below link.<br/><br/>   http://182.160.103.234:8088/
 
 
                         aMasterApp.ActionStatus = actionRadioButtonList.SelectedValue;
+
+                        // Same reasoning as the two branches above: wrap the status update with the rest of this
+                        // branch's writes in one transaction so a failure anywhere rolls back everything together.
+                        using (TransactionScope outerScopeFinal = new TransactionScope())
+                        {
                         bool status = _appPartA.UpdateContractural(aMasterApp);
 
 
@@ -1904,6 +1922,8 @@ please login with the below link.<br/><br/>   http://182.160.103.234:8088/
                             }
 
 
+                        }
+                        outerScopeFinal.Complete();
                         }
                         Session["AppLogId"] = null;
                         ScriptManager.RegisterStartupScript(this, this.GetType(),
@@ -2281,7 +2301,11 @@ please login with the below link.<br/><br/>   http://182.160.103.234:8088/
                         result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
                         result = SaveAppraisalSelfB(pk);
                     }
-                    scope.Complete();
+
+                    if (result)
+                    {
+                        scope.Complete();
+                    }
                     }
                 }
                 else

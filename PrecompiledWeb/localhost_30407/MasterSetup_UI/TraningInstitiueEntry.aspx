@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" enableeventvalidation="false" autoeventwireup="true" inherits="MasterSetup_UI_TraningInstitiueEntry, App_Web_41xi523k" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" enableeventvalidation="false" autoeventwireup="true" inherits="MasterSetup_UI_TraningInstitiueEntry, App_Web_vzlkjanb" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" runat="Server">
 

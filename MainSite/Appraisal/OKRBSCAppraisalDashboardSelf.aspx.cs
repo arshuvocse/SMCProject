@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 using System.Net;
 using System.Net.Mail;
@@ -1001,6 +1002,8 @@ public partial class Appraisal_OKRBSCAppraisalDashboardSelf : System.Web.UI.Page
         DataTable dtw = _appPartA.GetAppraisalSelfDetailsLatest(Convert.ToInt32(selfMaster));
         DataTable dtw2 = _appPartA.GetAppraisalfDetailsFromSupLatest(Convert.ToInt32(selfMaster));
         id_selfID.Value = selfMaster.ToString();
+        ViewState["FuncSelfID"] = selfMaster;
+        ViewState["FuncMasterID"] = masterID;
 
         if (dtw2.Rows.Count > 0)
         {
@@ -3188,148 +3191,152 @@ public partial class Appraisal_OKRBSCAppraisalDashboardSelf : System.Web.UI.Page
 
             if (PartAOwn.Text != "Not Complete" && PartBOwn.Text != "Not Complete")
             {
-                int appraisalMasterId;
-                if (!Int32.TryParse(mastrId.Value, out appraisalMasterId) || appraisalMasterId <= 0)
+                // The master insert/lookup, the AppLog inserts and the ActionStatus update below must commit as one
+                // unit: previously each call opened its own connection, so a failure partway through (e.g. the
+                // second SaveEmpAppLog) could leave tblBSCAppraisalMaster inserted while tblBSCAppraisalMasterAppLog
+                // and tblBSCAppraisalSelfMaster.IsMidYearStatus were only partially updated, with no way to roll back.
+                int? forEmpInfoIdForMail = null;
+                bool notApproverSet = false;
+
+                SqlTransaction transaction;
+                using (SqlConnection connection = _appPartA.OpenTransactionalConnection(out transaction))
                 {
-                    DataTable existingMaster = _appPartA.GetAppraisalMasterIdFromAppraisalSelfMasterId(Convert.ToInt32(selfMaster.Value));
-
-                    if (existingMaster.Rows.Count == 0)
+                    try
                     {
-                        _appPartA.SaveAppraisalMasterFromAppraisalSelf(selfMaster.Value);
-                        existingMaster = _appPartA.GetAppraisalMasterIdFromAppraisalSelfMasterId(Convert.ToInt32(selfMaster.Value));
-                    }
+                        int appraisalMasterId;
+                        if (!Int32.TryParse(mastrId.Value, out appraisalMasterId) || appraisalMasterId <= 0)
+                        {
+                            DataTable existingMaster = _appPartA.GetAppraisalMasterIdFromAppraisalSelfMasterId(connection, transaction, Convert.ToInt32(selfMaster.Value));
 
-                    if (existingMaster.Rows.Count == 0)
+                            if (existingMaster.Rows.Count == 0)
+                            {
+                                _appPartA.SaveAppraisalMasterFromAppraisalSelf(connection, transaction, selfMaster.Value);
+                                existingMaster = _appPartA.GetAppraisalMasterIdFromAppraisalSelfMasterId(connection, transaction, Convert.ToInt32(selfMaster.Value));
+                            }
+
+                            if (existingMaster.Rows.Count == 0)
+                            {
+                                transaction.Rollback();
+                                AlertMessageBoxShow("Appraisal master information was not created. Please contact with HR Department !!!");
+                                return;
+                            }
+
+                            mastrId.Value = existingMaster.Rows[0]["BSCAppraisalMasterId"].ToString();
+                        }
+
+                        if (IsMidYearStatus.Checked == false)
+                        {
+                            if (ddd == "True")
+                            {
+                                AppraisalMasterAppLogDAO appLogDao = new AppraisalMasterAppLogDAO();
+
+                                bool IsMidYearSta = false;
+                                bool status2 = _appDashboard.UpdateIsMidYearStatus(connection, transaction, Convert.ToInt32(selfMaster.Value), IsMidYearSta);
+
+                                appLogDao.ActionStatus = "Drafted";
+                                appLogDao.ApproveDate = DateTime.Now;
+                                appLogDao.ApproveBy = Session["UserId"].ToString();
+                                appLogDao.PreEmpInfoId = Convert.ToInt32(0);
+                                appLogDao.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString());
+                                appLogDao.AppraisalMasterId = Convert.ToInt32(mastrId.Value);
+                                appLogDao.Comments = comments.Text;
+
+                                int idd = _appDashboard.SaveEmpAppLog(connection, transaction, appLogDao);
+
+                                AppraisalMasterAppLogDAO aMastera = new AppraisalMasterAppLogDAO();
+                                aMastera.AppraisalMasterId
+                                    = Convert.ToInt32(mastrId.Value);
+                                aMastera.ActionStatus = "Verified";
+                                bool status = _appDashboard.UpdateContractural(connection, transaction, aMastera);
+
+                                AppraisalMasterAppLogDAO appLogDao1 = new AppraisalMasterAppLogDAO()
+                                {
+                                    ActionStatus = "Verified",
+                                    ApproveDate = DateTime.Now,
+                                    ApproveBy = Session["UserId"].ToString(),
+                                    PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
+                                    ForEmpInfoId = Convert.ToInt32(CheckFinalApproval.Rows[0]["EmpInfoId"].ToString()),
+                                    AppraisalMasterId = Convert.ToInt32(mastrId.Value),
+                                    Comments = comments.Text,
+
+                                };
+                                int id = _appDashboard.SaveEmpAppLog(connection, transaction, appLogDao1);
+
+                                forEmpInfoIdForMail = appLogDao1.ForEmpInfoId;
+                            }
+                            else if (dtempdataSup.Rows.Count > 0 && FinalApproveCount == 1 && dtSuppervisorSubmit.Rows.Count > 0)
+                            {
+                                AppraisalMasterAppLogDAO appLogDao = new AppraisalMasterAppLogDAO();
+
+                                bool IsMidYearSta = false;
+                                bool status2 = _appDashboard.UpdateIsMidYearStatus(connection, transaction, Convert.ToInt32(selfMaster.Value), IsMidYearSta);
+
+                                appLogDao.ActionStatus = "Drafted";
+                                appLogDao.ApproveDate = DateTime.Now;
+                                appLogDao.ApproveBy = Session["UserId"].ToString();
+                                appLogDao.PreEmpInfoId = Convert.ToInt32(0);
+                                appLogDao.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString());
+                                appLogDao.AppraisalMasterId = Convert.ToInt32(mastrId.Value);
+                                appLogDao.Comments = comments.Text;
+
+                                int idd = _appDashboard.SaveEmpAppLog(connection, transaction, appLogDao);
+
+                                AppraisalMasterAppLogDAO aMastera = new AppraisalMasterAppLogDAO();
+                                aMastera.AppraisalMasterId
+                                    = Convert.ToInt32(mastrId.Value);
+                                aMastera.ActionStatus = "Verified";
+                                bool status = _appDashboard.UpdateContractural(connection, transaction, aMastera);
+
+                                AppraisalMasterAppLogDAO appLogDao1 = new AppraisalMasterAppLogDAO()
+                                {
+                                    ActionStatus = "Verified",
+                                    ApproveDate = DateTime.Now,
+                                    ApproveBy = Session["UserId"].ToString(),
+                                    PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
+                                    ForEmpInfoId = Convert.ToInt32(dtempdataSup.Rows[0]["ReportingEmpId"].ToString()),
+                                    AppraisalMasterId = Convert.ToInt32(mastrId.Value),
+                                    Comments = comments.Text,
+
+                                };
+                                int id = _appDashboard.SaveEmpAppLog(connection, transaction, appLogDao1);
+
+                                forEmpInfoIdForMail = appLogDao1.ForEmpInfoId;
+                            }
+                            else
+                            {
+                                notApproverSet = true;
+                            }
+                        }
+                        else
+                        {
+                            bool IsMidYearSta = true;
+                            bool status2 = _appDashboard.UpdateIsMidYearStatus(connection, transaction, Convert.ToInt32(selfMaster.Value), IsMidYearSta);
+                        }
+
+                        transaction.Commit();
+                    }
+                    catch (Exception)
                     {
-                        AlertMessageBoxShow("Appraisal master information was not created. Please contact with HR Department !!!");
-                        return;
+                        transaction.Rollback();
+                        throw;
                     }
-
-                    mastrId.Value = existingMaster.Rows[0]["BSCAppraisalMasterId"].ToString();
                 }
 
-
-
-                if (IsMidYearStatus.Checked == false)
+                if (notApproverSet)
                 {
+                    AlertMessageBoxShow("Your Suppervisor or Final Approver  has not been  set yet. Please contact with HR Department !!!");
+                    return;
+                }
 
-
-
-
-
-
-                    if (ddd == "True")
-                    {
-                        AppraisalMasterAppLogDAO appLogDao = new AppraisalMasterAppLogDAO();
-
-
-
-
-                        bool IsMidYearSta = false;
-                        bool status2 = _appDashboard.UpdateIsMidYearStatus(Convert.ToInt32(selfMaster.Value), IsMidYearSta);
-
-                        appLogDao.ActionStatus = "Drafted";
-                        appLogDao.ApproveDate = DateTime.Now;
-                        appLogDao.ApproveBy = Session["UserId"].ToString();
-                        appLogDao.PreEmpInfoId = Convert.ToInt32(0);
-                        appLogDao.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString());
-                        appLogDao.AppraisalMasterId = Convert.ToInt32(mastrId.Value);
-                        appLogDao.Comments = comments.Text;
-
-
-
-
-                        int idd = _appDashboard.SaveEmpAppLog(appLogDao);
-
-
-                        AppraisalMasterAppLogDAO aMastera = new AppraisalMasterAppLogDAO();
-                        aMastera.AppraisalMasterId
-                            = Convert.ToInt32(mastrId.Value);
-                        aMastera.ActionStatus = "Verified";
-                        bool status = _appDashboard.UpdateContractural(aMastera);
-
-                        AppraisalMasterAppLogDAO appLogDao1 = new AppraisalMasterAppLogDAO()
-                        {
-                            ActionStatus = "Verified",
-                            ApproveDate = DateTime.Now,
-                            ApproveBy = Session["UserId"].ToString(),
-                            PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-                            ForEmpInfoId = Convert.ToInt32(CheckFinalApproval.Rows[0]["EmpInfoId"].ToString()),
-                            AppraisalMasterId = Convert.ToInt32(mastrId.Value),
-                            Comments = comments.Text,
-
-                        };
-                        int id = _appDashboard.SaveEmpAppLog(appLogDao1);
-
-                        SenMailForApprved(appLogDao1.ForEmpInfoId, " Appraisal Setup Approval ", @"  <br/> Dear Sir, <br/>
+                if (forEmpInfoIdForMail.HasValue)
+                {
+                    // Sent after commit so a mail failure can't roll back already-committed appraisal data,
+                    // and so we never mail out a notification for a save that ended up rolled back.
+                    SenMailForApprved(forEmpInfoIdForMail.Value, " Appraisal Setup Approval ", @"  <br/> Dear Sir, <br/>
 A Employee's Appraisal is waiting for your approval. <br/><br/>
  please login with the below link.<br/><br/>   http://182.160.103.234:8088/
 ");
-                    }
-
-
-                    else if (dtempdataSup.Rows.Count > 0 && FinalApproveCount ==1   && dtSuppervisorSubmit.Rows.Count > 0)
-                    {
-
-                        AppraisalMasterAppLogDAO appLogDao = new AppraisalMasterAppLogDAO();
-
-
-
-
-                        bool IsMidYearSta = false;
-                        bool status2 = _appDashboard.UpdateIsMidYearStatus(Convert.ToInt32(selfMaster.Value), IsMidYearSta);
-
-                        appLogDao.ActionStatus = "Drafted";
-                        appLogDao.ApproveDate = DateTime.Now;
-                        appLogDao.ApproveBy = Session["UserId"].ToString();
-                        appLogDao.PreEmpInfoId = Convert.ToInt32(0);
-                        appLogDao.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString());
-                        appLogDao.AppraisalMasterId = Convert.ToInt32(mastrId.Value);
-                        appLogDao.Comments = comments.Text;
-
-
-
-
-                        int idd = _appDashboard.SaveEmpAppLog(appLogDao);
-
-
-                        AppraisalMasterAppLogDAO aMastera = new AppraisalMasterAppLogDAO();
-                        aMastera.AppraisalMasterId
-                            = Convert.ToInt32(mastrId.Value);
-                        aMastera.ActionStatus = "Verified";
-                        bool status = _appDashboard.UpdateContractural(aMastera);
-
-                        AppraisalMasterAppLogDAO appLogDao1 = new AppraisalMasterAppLogDAO()
-                        {
-                            ActionStatus = "Verified",
-                            ApproveDate = DateTime.Now,
-                            ApproveBy = Session["UserId"].ToString(),
-                            PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-                            ForEmpInfoId = Convert.ToInt32(dtempdataSup.Rows[0]["ReportingEmpId"].ToString()),
-                            AppraisalMasterId = Convert.ToInt32(mastrId.Value),
-                            Comments = comments.Text,
-
-                        };
-                        int id = _appDashboard.SaveEmpAppLog(appLogDao1);
-
-                        SenMailForApprved(appLogDao1.ForEmpInfoId, " Appraisal Setup Approval ", @"  <br/> Dear Sir, <br/>
-A Employee's Appraisal is waiting for your approval. <br/><br/>
- please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-");
-                    }
-                    else
-                    {
-                        AlertMessageBoxShow("Your Suppervisor or Final Approver  has not been  set yet. Please contact with HR Department !!!");
-                    }
-
                 }
-                else
-                {
-
-                    bool IsMidYearSta = true;
-                    bool status2 = _appDashboard.UpdateIsMidYearStatus(Convert.ToInt32(selfMaster.Value), IsMidYearSta);
-                }
-
 
                 ScriptManager.RegisterStartupScript(this, this.GetType(),
                                  "alert",
@@ -3347,7 +3354,7 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
 
             AlertMessageBoxShow("Your Suppervisor or Final Approver  has not been  set yet. Please contact with HR Department !!!");
         }
-       
+
     }
 
     protected void btn_print_OnClick(object sender, EventArgs e)
@@ -3630,6 +3637,19 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
 
     protected void btnFunctionalSave_OnClick(object sender, EventArgs e)
     {
+        string functionalSaveError = null;
+        // Restore IDs from ViewState if HiddenField lost value across UpdatePanel partial postback
+        if (string.IsNullOrEmpty(id_mastetID.Value) || id_mastetID.Value == "0")
+        {
+            if (ViewState["FuncMasterID"] != null)
+                id_mastetID.Value = ViewState["FuncMasterID"].ToString();
+        }
+        if (string.IsNullOrEmpty(id_selfID.Value) || id_selfID.Value == "0")
+        {
+            if (ViewState["FuncSelfID"] != null)
+                id_selfID.Value = ViewState["FuncSelfID"].ToString();
+        }
+
         if (ValidationlFunctional() == true)
         {
             List<AppraisalFunctionalAreaBSC> functional = new List<AppraisalFunctionalAreaBSC>();
@@ -3721,23 +3741,52 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
             {
                 try
                 {
-                    using (TransactionScope scope = new TransactionScope())
+                    // Master upsert and functional-detail delete+insert now share a single SqlConnection/SqlTransaction
+                    // so a failure in either step rolls back both, instead of relying on a TransactionScope/MSDTC
+                    // ambient transaction spanning per-call connections opened deep inside the DAL.
+                    SqlTransaction transaction;
+                    using (SqlConnection connection = _appPartA.OpenTransactionalConnection(out transaction))
                     {
-                        string userId = Session["UserId"] != null ? Session["UserId"].ToString() : (Session["LoginName"] != null ? Session["LoginName"].ToString() : "");
-                        int pk = _appPartA.SaveAppraisalMaster(aMaster, userId);
-                        if (pk > 0)
+                        using (transaction)
                         {
-                            result = _appPartA.SaveAppraialFunctionalDetails(functional, pk, aMaster.AppraisalSelfMasterId);
-                        }
-                        if (result)
-                        {
-                            scope.Complete();
+                            try
+                            {
+                                string userId = Session["UserId"] != null ? Session["UserId"].ToString() : (Session["LoginName"] != null ? Session["LoginName"].ToString() : "");
+                                int pk = _appPartA.SaveAppraisalMaster(connection, transaction, aMaster, userId);
+                                if (pk > 0)
+                                {
+                                    result = _appPartA.SaveAppraialFunctionalDetails(connection, transaction, functional, pk, aMaster.AppraisalSelfMasterId);
+                                    if (!result)
+                                    {
+                                        functionalSaveError = "Failed to save one or more functional area rows.";
+                                    }
+                                }
+                                else
+                                {
+                                    functionalSaveError = "Failed to save/find the appraisal master record (BSCAppraisalMasterId=" + aMaster.BSCAppraisalMasterId + ", SelfMasterId=" + aMaster.BSCAppraisalSelfMasterId + ").";
+                                }
+
+                                if (result)
+                                {
+                                    transaction.Commit();
+                                }
+                                else
+                                {
+                                    transaction.Rollback();
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                transaction.Rollback();
+                                throw;
+                            }
                         }
                     }
                 }
                 catch (Exception ex)
                 {
                     result = false;
+                    functionalSaveError = ex.Message;
                 }
             }
             else
@@ -3756,7 +3805,7 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
             }
             else
             {
-                AlertMessageBoxShow("Operation Failed");
+                AlertMessageBoxShow(string.IsNullOrEmpty(functionalSaveError) ? "Operation Failed" : "Operation Failed: " + functionalSaveError);
             }
 
         }
@@ -4260,29 +4309,49 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
                 bool result = false;
                 try
                 {
-                    using (TransactionScope scope = new TransactionScope())
+                    // Master upsert and behavioral-area delete+insert now share a single SqlConnection/SqlTransaction
+                    // so a failure in either step rolls back both, instead of relying on a TransactionScope/MSDTC
+                    // ambient transaction spanning per-call connections opened deep inside the DAL.
+                    SqlTransaction transaction;
+                    using (SqlConnection connection = _appPartA.OpenTransactionalConnection(out transaction))
                     {
-                        AppraisalMaster aMaster = new AppraisalMaster();
-                        aMaster.AppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
-                        aMaster.BSCAppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
-                        aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
-                        int finIdBehave = 0;
-                        int.TryParse(FinancialYearDropDownList.SelectedValue, out finIdBehave);
-                        aMaster.FinancialYearId = finIdBehave;
-                        aMaster.AppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
-                        aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
-
-                        string userIdBehave = Session["UserId"] != null ? Session["UserId"].ToString() : (Session["LoginName"] != null ? Session["LoginName"].ToString() : "");
-                        int pk = _appPartA.SaveAppraisalMaster(aMaster, userIdBehave);
-
-                        result = pk > 0 && _appraisalPartBdal.SaveAppraisalPartB(aList, Convert.ToInt32(id_selfID.Value));
-                        if (result)
+                        using (transaction)
                         {
-                            scope.Complete();
+                            try
+                            {
+                                AppraisalMaster aMaster = new AppraisalMaster();
+                                aMaster.AppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
+                                aMaster.BSCAppraisalMasterId = Convert.ToInt32(id_mastetID.Value);
+                                aMaster.EmpInfoId = Convert.ToInt32(id_Empid.Value);
+                                int finIdBehave = 0;
+                                int.TryParse(FinancialYearDropDownList.SelectedValue, out finIdBehave);
+                                aMaster.FinancialYearId = finIdBehave;
+                                aMaster.AppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
+                                aMaster.BSCAppraisalSelfMasterId = Convert.ToInt32(id_selfID.Value);
+
+                                string userIdBehave = Session["UserId"] != null ? Session["UserId"].ToString() : (Session["LoginName"] != null ? Session["LoginName"].ToString() : "");
+                                int pk = _appPartA.SaveAppraisalMaster(connection, transaction, aMaster, userIdBehave);
+
+                                result = pk > 0 && _appraisalPartBdal.SaveAppraisalPartB(connection, transaction, aList, Convert.ToInt32(id_selfID.Value));
+
+                                if (result)
+                                {
+                                    transaction.Commit();
+                                }
+                                else
+                                {
+                                    transaction.Rollback();
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                transaction.Rollback();
+                                throw;
+                            }
                         }
                     }
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
                     result = false;
                 }
@@ -4392,28 +4461,49 @@ A Employee's Appraisal is waiting for your approval. <br/><br/>
 
             if (aList.Count > 0)
             {
-                bool result;
-                using (TransactionScope scope = new TransactionScope())
+                bool result = false;
+                try
                 {
-                    result = _appraisalPartBdal.SaveTrainingNeeds(aList);
-                    if (result)
+                    // Delete+insert of training-needs rows now shares a single SqlConnection/SqlTransaction
+                    // (same pattern as btnBehave_OnClick) instead of relying on a TransactionScope/MSDTC
+                    // ambient transaction spanning per-call connections opened deep inside the DAL.
+                    SqlTransaction transaction;
+                    using (SqlConnection connection = _appPartA.OpenTransactionalConnection(out transaction))
                     {
-                        scope.Complete();
+                        using (transaction)
+                        {
+                            try
+                            {
+                                result = _appraisalPartBdal.SaveTrainingNeeds(connection, transaction, aList);
+
+                                if (result)
+                                {
+                                    transaction.Commit();
+                                }
+                                else
+                                {
+                                    transaction.Rollback();
+                                }
+                            }
+                            catch (Exception)
+                            {
+                                transaction.Rollback();
+                                throw;
+                            }
+                        }
                     }
                 }
+                catch (Exception)
+                {
+                    result = false;
+                }
+
                 if (result == true)
                 {
-
-
-
-
                     ScriptManager.RegisterStartupScript(this, this.GetType(),
                         "alert",
                         "alert('Operation Successful...');window.location ='OKRBSCAppraisalDashboardSelf.aspx';",
                         true);
-
-
-
                 }
                 else
                 {

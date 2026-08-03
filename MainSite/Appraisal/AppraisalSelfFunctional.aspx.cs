@@ -987,11 +987,18 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                     bool result = false;
                     if (functional.Count > 0)
                     {
-                        int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
-                        if (pk > 0)
+                        // Master save, functional-detail save, and behavioral-part save run under a single
+                        // SqlConnection/SqlTransaction inside the DAL (see AppraisalFunctionalPartDAL.SaveAppraisalSelfTransactional)
+                        // so a failure partway through rolls back everything instead of leaving a half-saved record.
+                        List<AppraisalBehaveArea> behavioral = BuildAppraisalSelfBehaveList(0);
+                        try
                         {
-                            result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                            result = SaveAppraisalSelfB(pk);
+                            int pk = _appPartA.SaveAppraisalSelfTransactional(aMaster, Session["UserId"].ToString(), functional, behavioral, null, null);
+                            result = pk > 0;
+                        }
+                        catch (Exception)
+                        {
+                            result = false;
                         }
                     }
                     else
@@ -1020,9 +1027,8 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
     }
 
 
-    private bool SaveAppraisalSelfB(int pk)
+    private List<AppraisalBehaveArea> BuildAppraisalSelfBehaveList(int pk)
     {
-        bool result = false;
         try
         {
             List<AppraisalBehaveArea> aList = new List<AppraisalBehaveArea>();
@@ -1069,16 +1075,12 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
 
                 aList.Add(area);
             }
-            if (aList.Count > 0)
-            {
-                result = _appraisalPartBdal.SaveAppraisalSelfPartBSkillType(aList);
-            }
+            return aList;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            result = false;
+            return null;
         }
-        return result;
     }
     private void IniTable()
     {
@@ -1753,11 +1755,18 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                 bool result = false;
                 if (functional.Count > 0)
                 {
-                    int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
-                    if (pk > 0)
+                    // Master save, functional-detail save, and behavioral-part save run under a single
+                    // SqlConnection/SqlTransaction inside the DAL (see AppraisalFunctionalPartDAL.SaveAppraisalSelfTransactional)
+                    // so a failure partway through rolls back everything instead of leaving a half-saved record.
+                    List<AppraisalBehaveArea> behavioral = BuildAppraisalSelfBehaveList(0);
+                    try
                     {
-                        result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                        result = SaveAppraisalSelfB(pk);
+                        int pk = _appPartA.SaveAppraisalSelfTransactional(aMaster, Session["UserId"].ToString(), functional, behavioral, null, null);
+                        result = pk > 0;
+                    }
+                    catch (Exception)
+                    {
+                        result = false;
                     }
                 }
                 else
@@ -2067,46 +2076,51 @@ public partial class Appraisal_AppraisalSelfFunctional : System.Web.UI.Page
                         {
                             if (functional.Count > 0)
                             {
-                                int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
-                                if (pk > 0)
+                                // Master save, approval-log inserts, contractual status update, functional-detail save
+                                // and behavioral-part save all run under a single SqlConnection/SqlTransaction inside
+                                // the DAL (see AppraisalFunctionalPartDAL.SaveAppraisalSelfTransactional) so a failure
+                                // partway through rolls back everything instead of leaving a half-submitted record.
+                                AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO
                                 {
-                                    AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO();
+                                    ActionStatus = "Drafted",
+                                    ApproveDate = DateTime.Now,
+                                    ApproveBy = Session["UserId"].ToString(),
+                                    PreEmpInfoId = Convert.ToInt32(0),
+                                    ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString()),
+                                    Comments = txt_Comments.Text,
+                                    CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString())
+                                };
 
-                                    appLogDao.ActionStatus = "Drafted";
-                                    appLogDao.ApproveDate = DateTime.Now;
-                                    appLogDao.ApproveBy = Session["UserId"].ToString();
-                                    appLogDao.PreEmpInfoId = Convert.ToInt32(0);
-                                    appLogDao.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString());
-                                    appLogDao.AppraisalSelfMasterId = Convert.ToInt32(pk);
-                                    appLogDao.Comments = txt_Comments.Text;
-                                    appLogDao.CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString());
+                                AppraisalSelfAppLogDAO appLogDao1 = new AppraisalSelfAppLogDAO
+                                {
+                                    ActionStatus = "Verified",
+                                    ApproveDate = DateTime.Now,
+                                    ApproveBy = Session["UserId"].ToString(),
+                                    PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
+                                    ForEmpInfoId = Convert.ToInt32(CheckFinalApproval.Rows[0]["EmpInfoId"].ToString()),
+                                    Comments = txt_Comments.Text,
+                                    CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString())
+                                };
 
-                                    int idd = _appPartA.SaveEmpAppLog(appLogDao);
+                                List<AppraisalBehaveArea> behavioral = BuildAppraisalSelfBehaveList(0);
+                                int pk = 0;
+                                try
+                                {
+                                    pk = _appPartA.SaveAppraisalSelfTransactional(aMaster, Session["UserId"].ToString(), functional, behavioral,
+                                        new List<AppraisalSelfAppLogDAO> { appLogDao, appLogDao1 }, "Verified");
+                                    result = pk > 0;
+                                }
+                                catch (Exception)
+                                {
+                                    result = false;
+                                }
 
-                                    AppraisalSelfAppLogDAO aMastera = new AppraisalSelfAppLogDAO();
-                                    aMastera.AppraisalSelfMasterId = Convert.ToInt32(pk);
-                                    aMastera.ActionStatus = "Verified";
-                                    bool status = _appPartA.UpdateContractural(aMastera);
-                                    AppraisalSelfAppLogDAO appLogDao1 = new AppraisalSelfAppLogDAO()
-                                    {
-                                        ActionStatus = "Verified",
-                                        ApproveDate = DateTime.Now,
-                                        ApproveBy = Session["UserId"].ToString(),
-                                        PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-                                        ForEmpInfoId = Convert.ToInt32(CheckFinalApproval.Rows[0]["EmpInfoId"].ToString()),
-                                        AppraisalSelfMasterId = Convert.ToInt32(pk),
-                                        Comments = txt_Comments.Text,
-                                        CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-                                    };
-                                    int id = _appPartA.SaveEmpAppLog(appLogDao1);
-
+                                if (result)
+                                {
                                     SenMailForApprved(appLogDao1.ForEmpInfoId, " KPI Approval ", @"  <br/> Dear Sir, <br/>
 An Employee's KPI is waiting for your approval. <br/><br/>
 please login for the details from the below link.<br/>    http://182.160.103.234:8088/
  <br/> Thank You.");
-
-                                    result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                                    result = SaveAppraisalSelfB(pk);
                                 }
                             }
                             else
@@ -2118,46 +2132,51 @@ please login for the details from the below link.<br/>    http://182.160.103.234
                         {
                             if (functional.Count > 0)
                             {
-                                int pk = _appPartA.SaveAppraisalSelfMaster(aMaster, Session["UserId"].ToString());
-                                if (pk > 0)
+                                // Master save, approval-log inserts, contractual status update, functional-detail save
+                                // and behavioral-part save all run under a single SqlConnection/SqlTransaction inside
+                                // the DAL (see AppraisalFunctionalPartDAL.SaveAppraisalSelfTransactional) so a failure
+                                // partway through rolls back everything instead of leaving a half-submitted record.
+                                AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO
                                 {
-                                    AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO();
+                                    ActionStatus = "Drafted",
+                                    ApproveDate = DateTime.Now,
+                                    ApproveBy = Session["UserId"].ToString(),
+                                    PreEmpInfoId = Convert.ToInt32(0),
+                                    ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString()),
+                                    Comments = txt_Comments.Text,
+                                    CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString())
+                                };
 
-                                    appLogDao.ActionStatus = "Drafted";
-                                    appLogDao.ApproveDate = DateTime.Now;
-                                    appLogDao.ApproveBy = Session["UserId"].ToString();
-                                    appLogDao.PreEmpInfoId = Convert.ToInt32(0);
-                                    appLogDao.ForEmpInfoId = Convert.ToInt32(Session["EmpInfoid"].ToString());
-                                    appLogDao.AppraisalSelfMasterId = Convert.ToInt32(pk);
-                                    appLogDao.Comments = txt_Comments.Text;
-                                    appLogDao.CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString());
+                                AppraisalSelfAppLogDAO appLogDao1 = new AppraisalSelfAppLogDAO
+                                {
+                                    ActionStatus = "Verified",
+                                    ApproveDate = DateTime.Now,
+                                    ApproveBy = Session["UserId"].ToString(),
+                                    PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
+                                    ForEmpInfoId = Convert.ToInt32(dtempdata.Rows[0]["ReportingEmpId"].ToString()),
+                                    Comments = txt_Comments.Text,
+                                    CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString())
+                                };
 
-                                    int idd = _appPartA.SaveEmpAppLog(appLogDao);
+                                List<AppraisalBehaveArea> behavioral = BuildAppraisalSelfBehaveList(0);
+                                int pk = 0;
+                                try
+                                {
+                                    pk = _appPartA.SaveAppraisalSelfTransactional(aMaster, Session["UserId"].ToString(), functional, behavioral,
+                                        new List<AppraisalSelfAppLogDAO> { appLogDao, appLogDao1 }, "Verified");
+                                    result = pk > 0;
+                                }
+                                catch (Exception)
+                                {
+                                    result = false;
+                                }
 
-                                    AppraisalSelfAppLogDAO aMastera = new AppraisalSelfAppLogDAO();
-                                    aMastera.AppraisalSelfMasterId = Convert.ToInt32(pk);
-                                    aMastera.ActionStatus = "Verified";
-                                    bool status = _appPartA.UpdateContractural(aMastera);
-                                    AppraisalSelfAppLogDAO appLogDao1 = new AppraisalSelfAppLogDAO()
-                                    {
-                                        ActionStatus = "Verified",
-                                        ApproveDate = DateTime.Now,
-                                        ApproveBy = Session["UserId"].ToString(),
-                                        PreEmpInfoId = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-                                        ForEmpInfoId = Convert.ToInt32(dtempdata.Rows[0]["ReportingEmpId"].ToString()),
-                                        AppraisalSelfMasterId = Convert.ToInt32(pk),
-                                        Comments = txt_Comments.Text,
-                                        CommentsEMP = Convert.ToInt32(Session["EmpInfoId"].ToString()),
-                                    };
-                                    int id = _appPartA.SaveEmpAppLog(appLogDao1);
-
+                                if (result)
+                                {
                                     SenMailForApprved(appLogDao1.ForEmpInfoId, " KPI Approval ", @"  <br/> Dear Sir, <br/>
 An Employee's KPI is waiting for your approval. <br/><br/>
 please login for the details from the below link.<br/>    http://182.160.103.234:8088/
  <br/> Thank You.");
-
-                                    result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                                    result = SaveAppraisalSelfB(pk);
                                 }
                             }
                             else

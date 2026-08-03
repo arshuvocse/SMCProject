@@ -175,8 +175,6 @@ public partial class Appraisal_BSCOKRAppraisalSelfList : System.Web.UI.Page
         //}
         //else
 
-        Session["O_ApproverEmpInfoId"] = null;
-        Session["O_ApproverEmpInfoId"] = Session["EmpInfoId"].ToString();
         string Button = "";
         if(btn_edit.Text=="Set BSC")
         {
@@ -188,8 +186,7 @@ public partial class Appraisal_BSCOKRAppraisalSelfList : System.Web.UI.Page
 
         }
         {
-            Session["Status"] = "Add";
-            Response.Redirect("BSCOKRSelfKPI.aspx?EmpInfoId=" + EmpInfoId.Value + "&financialYearId=" + FinancialYearId.Value + "" + "&M=" + Button + "");
+            Response.Redirect("BSCOKRSelfKPI.aspx?EmpInfoId=" + EmpInfoId.Value + "&financialYearId=" + FinancialYearId.Value + "" + "&M=" + Button + "&status=Add");
         }
 
 
@@ -219,18 +216,14 @@ public partial class Appraisal_BSCOKRAppraisalSelfList : System.Web.UI.Page
         if (radOp.Items[0].Selected)
         {
 
-            Session["Status"] = "View";
-
-            Response.Redirect("BSCOKRSelfKPIDtls.aspx?EmpInfoId=" + EmpInfoId.Value + "&financialYearId=" + FinancialYearId.Value + "" + "&M=" + Button + "");
+            Response.Redirect("BSCOKRSelfKPIDtls.aspx?EmpInfoId=" + EmpInfoId.Value + "&financialYearId=" + FinancialYearId.Value + "" + "&M=" + Button + "&status=View");
 
         }
         else
         {
 
-            Session["Status"] = "View";
+            Response.Redirect("BSCOKRSelfKPIDtls.aspx?EmpInfoId=" + EmpInfoId.Value + "&financialYearId=" + FinancialYearId.Value + "&status=View");
 
-            Response.Redirect("BSCOKRSelfKPIDtls.aspx?EmpInfoId=" + EmpInfoId.Value + "&financialYearId=" + FinancialYearId.Value + "");
-   
         }
 
  }
@@ -322,8 +315,6 @@ public partial class Appraisal_BSCOKRAppraisalSelfList : System.Web.UI.Page
             gv_JdBoard.DataSource = null;
             gv_JdBoard.DataBind();
 
-            Session["Status"] = "";
-            Session["Status"] = radOp.SelectedValue;
             if (selectedValue == "Own")
             {
 

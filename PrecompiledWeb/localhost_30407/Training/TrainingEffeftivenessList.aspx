@@ -1,4 +1,4 @@
-﻿<%@ page language="C#" autoeventwireup="true" masterpagefile="~/MasterPages/MainMasterPage.master" inherits="Training_TrainingEffeftivenessList, App_Web_akx5gokm" %>
+﻿<%@ page language="C#" autoeventwireup="true" masterpagefile="~/MasterPages/MainMasterPage.master" inherits="Training_TrainingEffeftivenessList, App_Web_cylalzfv" %>
 
 
 <asp:Content ID="c1" ContentPlaceHolderID="head" runat="Server">

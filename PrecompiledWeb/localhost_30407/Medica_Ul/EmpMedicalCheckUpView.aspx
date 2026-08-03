@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" enableviewstate="true" maintainscrollpositiononpostback="true" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Medica_Ul_EmpMedicalCheckUpView, App_Web_ohaojtpo" %>
+﻿<%@ page title="" language="C#" enableviewstate="true" maintainscrollpositiononpostback="true" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Medica_Ul_EmpMedicalCheckUpView, App_Web_yqpuqst2" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
 </asp:Content>

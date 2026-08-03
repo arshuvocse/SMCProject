@@ -170,6 +170,12 @@ public partial class Appraisal_BSCOKRDetailsView : System.Web.UI.Page
 
                 try
                 {
+                    funcData.DimensionStr = row.Table.Columns.Contains("DimensionStr") && !row.IsNull("DimensionStr") ? row["DimensionStr"].ToString() : string.Empty;
+                }
+                catch { }
+
+                try
+                {
                     funcData.ObjectiveGoal = row.Table.Columns.Contains("ObjectiveGoal") ? row["ObjectiveGoal"].ToString() : string.Empty;
                 }
                 catch { }
@@ -191,6 +197,12 @@ public partial class Appraisal_BSCOKRDetailsView : System.Web.UI.Page
                 try
                 {
                     funcData.Deadline = row.Table.Columns.Contains("Deadline") && !row.IsNull("Deadline") ? (DateTime?)row["Deadline"] : null;
+                }
+                catch { }
+
+                try
+                {
+                    funcData.deadlineDate = row.Table.Columns.Contains("deadlineDate") && !row.IsNull("deadlineDate") ? row["deadlineDate"].ToString() : string.Empty;
                 }
                 catch { }
 

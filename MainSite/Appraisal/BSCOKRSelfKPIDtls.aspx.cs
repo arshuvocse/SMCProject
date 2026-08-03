@@ -25,16 +25,6 @@ public partial class Appraisal_BSCOKRSelfKPIDtls : System.Web.UI.Page
     protected void Page_Load(object sender, EventArgs e)
     {
           ButtonVisible();
-
-        HttpContext.Current.Session["qEmpId"] = null;
-        HttpContext.Current.Session["qfinYear"] = null;
-        if (!string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
-        {
-
-            HttpContext.Current.Session["qEmpId"]     = int.Parse(Request.QueryString["EmpInfoId"]);
-             HttpContext.Current.Session["qfinYear"] = int.Parse(Request.QueryString["financialYearId"]);
-
-        }
         }
 
 
@@ -84,11 +74,7 @@ public partial class Appraisal_BSCOKRSelfKPIDtls : System.Web.UI.Page
 
     public void ButtonVisible()
     {
-        if (Session["Status"] != null || !string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
-        {
-            Session["Status"] = null;
-        }
-        else
+        if (string.IsNullOrEmpty(Request.QueryString["EmpInfoId"]))
         {
             Response.Redirect("BSCOKRAppraisalSelfList.aspx");
         }
@@ -164,8 +150,8 @@ public partial class Appraisal_BSCOKRSelfKPIDtls : System.Web.UI.Page
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
         BASAppraisalMaster aMaster = new BASAppraisalMaster();
 
-        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]));
-        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+        int targetEmpId = empInfoId > 0 ? empInfoId : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]);
+        int targetFinYearId = financialYearId;
 
         string mid = "0";
 
@@ -206,8 +192,8 @@ public partial class Appraisal_BSCOKRSelfKPIDtls : System.Web.UI.Page
     public static List<FuncData> GetFuncDataList(int empInfoId, int financialYearId)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]));
-        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+        int targetEmpId = empInfoId > 0 ? empInfoId : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]);
+        int targetFinYearId = financialYearId;
 
         DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<FuncData> funcDataList = new List<FuncData>();
@@ -245,8 +231,8 @@ public partial class Appraisal_BSCOKRSelfKPIDtls : System.Web.UI.Page
     public static List<PartBData> GetPartBDataList(int empInfoId, int financialYearId)
     {
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]));
-        int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+        int targetEmpId = empInfoId > 0 ? empInfoId : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]);
+        int targetFinYearId = financialYearId;
 
         DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<PartBData> funcDataList = new List<PartBData>();
@@ -403,7 +389,7 @@ public partial class Appraisal_BSCOKRSelfKPIDtls : System.Web.UI.Page
     {
         var result = new Dictionary<string, string>();
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
-        int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]));
+        int targetEmpId = empInfoId > 0 ? empInfoId : Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]);
         DataTable dtEmp = _appPartA.GetEmployeeDetails(targetEmpId);
         if (dtEmp.Rows.Count > 0)
         {

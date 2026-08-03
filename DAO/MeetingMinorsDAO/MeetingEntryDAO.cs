@@ -18,6 +18,8 @@ namespace DAO.MeetingMinorsDAO
 
         public string MeetingPurpose { get; set; }
 
+        public string MeetingNo { get; set; }
+
         public string Classification { get; set; }
         public string Title { get; set; }
         public string KeySearch { get; set; } 
@@ -68,5 +70,9 @@ namespace DAO.MeetingMinorsDAO
 
         public bool Isapproved { get; set; }
         public bool? IsNotice { get; set; }
+
+        public string MailAddress { get; set; }
+        public string MailBody { get; set; }
+        public bool? IsSendMail { get; set; }
     }
 }

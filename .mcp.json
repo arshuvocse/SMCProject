@@ -5,7 +5,7 @@
       "args": [
         "-y",
         "@modelcontextprotocol/server-filesystem",
-        "d:\\CSTL_Projects\\SMC\\HRIS\\HRIS_Web\\SMCProject"
+        "d:/CSTL_Projects/SMC/HRIS/HRIS_Web/SMCProject"
       ]
     },
     "github": {
@@ -15,21 +15,44 @@
         "@modelcontextprotocol/server-github"
       ],
       "env": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+        "GITHUB_PERSONAL_ACCESS_TOKEN": ""
       }
     },
     "fetch": {
-      "command": "uvx",
+      "command": "npx",
       "args": [
-        "mcp-server-fetch"
+        "-y",
+        "@modelcontextprotocol/server-fetch"
+      ]
+    },
+    "mssql": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@executeautomation/database-server",
+        "--sql-server",
+        "--server",
+        "NASA-PC\\MSSQLSERVER2019",
+        "--database",
+        "SalesDisDB_SMC_NEWDB",
+        "--user",
+        "sa",
+        "--password",
+        "sa1234"
       ]
     },
     "docker": {
-      "command": "docker",
+      "command": "npx",
       "args": [
-        "mcp",
-        "gateway",
-        "run"
+        "-y",
+        "docker-mcp"
+      ]
+    },
+    "memory": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
       ]
     },
     "sequential-thinking": {

@@ -748,8 +748,18 @@
                                         </div>
 
 
+                                        <style type="text/css">
+                                            #gridContainer1 { overflow-x: hidden; overflow-y: auto; }
+                                            #gridContainer1 table.gridDatatable { table-layout: fixed; width: 100% !important; }
+                                            #gridContainer1 table.gridDatatable td, #gridContainer1 table.gridDatatable th {
+                                                word-wrap: break-word; word-break: break-word; white-space: normal;
+                                            }
+                                            #gridContainer1 table.gridDatatable td input, #gridContainer1 table.gridDatatable td textarea, #gridContainer1 table.gridDatatable td select, #gridContainer1 table.gridDatatable td span, #gridContainer1 table.gridDatatable td label {
+                                                width: 100% !important; max-width: 100%; box-sizing: border-box;
+                                            }
+                                        </style>
                                         <div class="col-md-12">
-                                            <div id="gridContainer1" style="height: auto; overflow: auto; width: auto;">
+                                            <div id="gridContainer1" style="height: auto; width: auto;">
 
                                                 <asp:GridView runat="server" ShowFooter="true" AutoGenerateColumns="False" Width="100%" ID="gv_AppraisalFunc" CssClass="table table-bordered text-center thead-dark gridDatatable" DataKeyNames="MidYearStatus,AppraisalSelfFucAreaId,Dimension" OnRowDataBound="gv_AppraisalFunc_RowDataBound">
 
@@ -869,7 +879,7 @@
 </asp:TemplateField>                                                                            
                                                         <asp:TemplateField HeaderText="Self-Mark">
                                                             <ItemTemplate>
-                                                                <asp:TextBox runat="server" ID="txtselfMark" AutoPostBack="True" OnTextChanged="txtselfMark_OnTextChanged"   Width="80px"  TextMode="Number"  onkeypress="return isNumeric(event);"  CssClass="form-control  form-control-sm"  Text='<%#Eval("SelfMark") %>'></asp:TextBox>
+                                                                <asp:TextBox runat="server" ID="txtselfMark" AutoPostBack="True" OnTextChanged="txtselfMark_OnTextChanged"   Width="80px"  TextMode="Number"  onkeypress="return isNumeric(event);" onkeyup="__doPostBack(this.name,'')"  CssClass="form-control  form-control-sm"  Text='<%#Eval("SelfMark") %>'></asp:TextBox>
                                                                         <cc1:FilteredTextBoxExtender ID="FilsssssteredTextBoxsssssEsxtender2" runat="server" Enabled="True"
                                                                     TargetControlID="txtselfMark" FilterType="Custom" ValidChars="0123456789."></cc1:FilteredTextBoxExtender>
                                                                 <br />
@@ -2895,6 +2905,56 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
         }
 
+    </script>
+    <script type="text/javascript">
+        (function () {
+            var gridScrollPositions = {};
+            var lastFocused = null;
+
+            function saveGridScrollPositions() {
+                var containers = document.querySelectorAll("#gridContainer1");
+                for (var i = 0; i < containers.length; i++) {
+                    var el = containers[i];
+                    gridScrollPositions[el.id] = { left: el.scrollLeft, top: el.scrollTop };
+                }
+
+                lastFocused = null;
+                var active = document.activeElement;
+                if (active && active.id && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
+                    lastFocused = { id: active.id };
+                }
+            }
+
+            function restoreGridScrollPositions() {
+                var containers = document.querySelectorAll("#gridContainer1");
+                for (var i = 0; i < containers.length; i++) {
+                    var el = containers[i];
+                    var pos = gridScrollPositions[el.id];
+                    if (pos) {
+                        el.scrollLeft = pos.left;
+                        el.scrollTop = pos.top;
+                    }
+                }
+
+                if (lastFocused) {
+                    var el = document.getElementById(lastFocused.id);
+                    if (el) {
+                        el.focus();
+                        try {
+                            var val = el.value;
+                            el.value = "";
+                            el.value = val;
+                        } catch (e) { }
+                    }
+                }
+            }
+
+            if (typeof (Sys) !== "undefined" && Sys.WebForms && Sys.WebForms.PageRequestManager) {
+                var prm = Sys.WebForms.PageRequestManager.getInstance();
+                prm.add_beginRequest(saveGridScrollPositions);
+                prm.add_endRequest(restoreGridScrollPositions);
+            }
+        })();
     </script>
 </asp:Content>
 

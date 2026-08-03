@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" enableeventvalidation="false" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MenuSetup_SupervisorApprovalEntry, App_Web_xnlagmbi" %>
+﻿<%@ page title="" language="C#" enableeventvalidation="false" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MenuSetup_SupervisorApprovalEntry, App_Web_5tfpmkxo" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     

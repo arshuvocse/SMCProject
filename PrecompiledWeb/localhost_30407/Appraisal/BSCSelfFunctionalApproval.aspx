@@ -1,4 +1,4 @@
-<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Appraisal_BSCSelfFunctionalApproval, App_Web_xqzplryc" %>
+<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Appraisal_BSCSelfFunctionalApproval, App_Web_x5f03l4t" %>
 
 <%@ Register TagPrefix="cc1" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
 <%@ Register TagPrefix="asp" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
@@ -76,10 +76,67 @@
                         
                                       <div class="card-body">
 
+                <div id="pageLoadOverlay" class="page-load-overlay">
+                    <div class="page-load-overlay__box">
+                        <div class="page-load-overlay__spinner"></div>
+                        <div class="page-load-overlay__text" id="pageLoadOverlayText">Loading data, please wait...</div>
+                    </div>
+                </div>
+
                 <style>
     .thead-dark th {
         background-color: #07619D !important;
         color: white;
+    }
+
+    .page-load-overlay {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 255, 255, 0.85);
+        z-index: 99999;
+    }
+
+    .page-load-overlay__box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 28px 36px;
+        background: #ffffff;
+        border-radius: 8px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    }
+
+    .page-load-overlay__spinner {
+        width: 46px;
+        height: 46px;
+        border: 4px solid #d8e6f2;
+        border-top-color: #07619D;
+        border-radius: 50%;
+        animation: pageLoadSpin 0.8s linear infinite;
+        margin-bottom: 14px;
+    }
+
+    .page-load-overlay__text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #07619D;
+        letter-spacing: 0.2px;
+    }
+
+    @keyframes pageLoadSpin {
+        to { transform: rotate(360deg); }
+    }
+
+    body.saving-in-progress #btnDraft,
+    body.saving-in-progress #btn_Save {
+        pointer-events: none;
+        opacity: 0.65;
     }
 </style>
                 <style>
@@ -545,11 +602,14 @@
 
 
 
+           showPageLoadOverlay('Loading data, please wait...');
            EmployeeInfo();
            KPIFuncInfo();
            PartBFuncInfo();
            fetchApprovalData();
-           fetchRadioOptions();
+           $.when(fetchRadioOptions()).always(function () {
+               hidePageLoadOverlay();
+           });
            // Toggle Nested Table Visibility
 
            $('body').on('click', '.btn_ToggleNestedTable', function () {
@@ -709,6 +769,19 @@
        });
 
 
+
+       function showPageLoadOverlay(message) {
+           if (message) {
+               $('#pageLoadOverlayText').text(message);
+           }
+           $('#pageLoadOverlay').css('display', 'flex');
+           $('body').addClass('saving-in-progress');
+       }
+
+       function hidePageLoadOverlay() {
+           $('#pageLoadOverlay').hide();
+           $('body').removeClass('saving-in-progress');
+       }
 
        // Handle the radio button change event
 
@@ -1076,6 +1149,7 @@
                 var Comments = document.getElementById('commentsTextBox').value;
                 var empInfoId = parseInt(getQueryStringParameter('EmpInfoId') || getQueryStringParameter('empInfoId') || 0);
                 var financialYearId = parseInt(getQueryStringParameter('financialYearId') || getQueryStringParameter('FinancialYearId') || 0);
+                showPageLoadOverlay('Saving, please wait...');
                 $.ajax({
                     type: "POST",
                     url: "BSCSelfFunctionalApproval.aspx/SaveData",
@@ -1091,10 +1165,12 @@
                             alert('Saved successfully');
                             window.location.href = 'BSCKPIApproval.aspx'; // Replace with your desired redirect URL
                         } else {
+                            hidePageLoadOverlay();
                             alert('Error: ' + resultData.Message);
                         }
                     },
                     error: function (xhr, status, error) {
+                        hidePageLoadOverlay();
                         console.error("Error:", error);
                         alert('An error occurred: ' + error);
                     }
@@ -1499,7 +1575,7 @@
 
 
        function fetchRadioOptions() {
-           $.ajax({
+           return $.ajax({
                type: "POST",
                url: "BSCSelfFunctionalApproval.aspx/RadioTextValue", // This points to the WebMethod in the code-behind
                data: '{}', // No parameters needed
@@ -1706,6 +1782,7 @@
             };
 
            // Perform the AJAX call
+           showPageLoadOverlay('Submitting, please wait...');
            fetch('BSCSelfFunctionalApproval.aspx/SaveInfo', {
                method: 'POST',
                headers: {
@@ -1727,12 +1804,12 @@
                        window.location.href = 'BSCKPIApproval.aspx'; // Replace with your desired redirect URL
                    } else {
                        // If the result is false, show an error message
-
-                   
+                       hidePageLoadOverlay();
                        alert('Submission failed: ' + resultData.message);
                    }
                })
                .catch((error) => {
+                   hidePageLoadOverlay();
                    console.error('Error:', error);
                    alert('An unexpected error occurred.');
                });

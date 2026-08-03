@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" enableeventvalidation="false" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MenuSetup_SystemLoginLog, App_Web_xnlagmbi" %>
+﻿<%@ page title="" language="C#" enableeventvalidation="false" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MenuSetup_SystemLoginLog, App_Web_1pgnwhue" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     

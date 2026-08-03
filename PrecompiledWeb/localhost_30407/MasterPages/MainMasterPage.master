@@ -1,4 +1,4 @@
-<%@ master language="C#" autoeventwireup="true" inherits="MasterPages_MainMasterPage, App_Web_nhjo4zaj" %>
+<%@ master language="C#" autoeventwireup="true" inherits="MasterPages_MainMasterPage, App_Web_ntgrkeui" %>
 
 <!DOCTYPE html>
 <html lang="en">

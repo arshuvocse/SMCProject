@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Linq;
 using System.Net;
 using System.Net.Mail;
@@ -105,22 +106,12 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
         BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
         int targetEmpId = empInfoId;
-        if (targetEmpId <= 0)
+        if (targetEmpId <= 0 && HttpContext.Current.Session["EmpInfoId"] != null)
         {
-            if (HttpContext.Current.Session["qEmpId"] != null)
-                int.TryParse(HttpContext.Current.Session["qEmpId"].ToString(), out targetEmpId);
-            if (targetEmpId <= 0 && HttpContext.Current.Session["EmpInfoId"] != null)
-                int.TryParse(HttpContext.Current.Session["EmpInfoId"].ToString(), out targetEmpId);
+            int.TryParse(HttpContext.Current.Session["EmpInfoId"].ToString(), out targetEmpId);
         }
 
         int targetFinYearId = financialYearId;
-        if (targetFinYearId <= 0)
-        {
-            if (HttpContext.Current.Session["qfinYear"] != null)
-                int.TryParse(HttpContext.Current.Session["qfinYear"].ToString(), out targetFinYearId);
-            if (targetFinYearId <= 0 && HttpContext.Current.Session["FinancialYearId"] != null)
-                int.TryParse(HttpContext.Current.Session["FinancialYearId"].ToString(), out targetFinYearId);
-        }
 
         DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
         List<FuncData> funcDataList = new List<FuncData>();
@@ -564,8 +555,8 @@ public partial class Appraisal_BSCSelfFunctionalApproval : System.Web.UI.Page
         {
             BSCAppraisalFunctionalPartDAL _appPartA = new BSCAppraisalFunctionalPartDAL();
 
-            int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["qEmpId"] != null ? Convert.ToInt32(HttpContext.Current.Session["qEmpId"]) : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0));
-            int targetFinYearId = financialYearId > 0 ? financialYearId : (HttpContext.Current.Session["qfinYear"] != null ? Convert.ToInt32(HttpContext.Current.Session["qfinYear"]) : 0);
+            int targetEmpId = empInfoId > 0 ? empInfoId : (HttpContext.Current.Session["EmpInfoId"] != null ? Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"]) : 0);
+            int targetFinYearId = financialYearId;
 
             DataTable dtaa = _appPartA.GetApprsaisalSelfByEmpFinYear(targetEmpId, targetFinYearId);
             if (dtaa != null && dtaa.Rows.Count > 0 && dtaa.Rows[0][0] != DBNull.Value)
@@ -1136,356 +1127,268 @@ private static bool SaveDataToDatabase(string comments, string approvalStatus, r
 
             }
 
-                if (dtdata.Rows.Count > 0 && ddd == "True")
+            // Every write below (status updates, applog inserts, master-from-self insert, delete-setup insert) now runs
+            // on one shared SqlConnection/SqlTransaction so a failure partway through this multi-step approval flow
+            // rolls back everything instead of leaving some tables updated and others not.
+            SqlTransaction transaction;
+            using (SqlConnection connection = _appPartA.OpenTransactionalConnection(out transaction))
             {
-                AppraisalSelfAppLogDAO aMasterApp = new AppraisalSelfAppLogDAO();
-                aMasterApp.BSCAppraisalSelfMasterId
-                    = Convert.ToInt32(mid.ToString());
-
-                if (approvalStatus == "Review")
+                using (transaction)
                 {
-                    aMasterApp.ActionStatus = "Review";
-
-                    bool status = _appPartA.UpdateContractural(aMasterApp);
-                    if (status)
+                    try
                     {
-                        if (aMasterApp.ActionStatus == "Review")
+                        if (dtdata.Rows.Count > 0 && ddd == "True")
                         {
+                            AppraisalSelfAppLogDAO aMasterApp = new AppraisalSelfAppLogDAO();
+                            aMasterApp.BSCAppraisalSelfMasterId
+                                = Convert.ToInt32(mid.ToString());
+
+                            if (approvalStatus == "Review")
+                            {
+                                aMasterApp.ActionStatus = "Review";
+
+                                bool status = _appPartA.UpdateContractural(connection, transaction, aMasterApp);
+                                if (status)
+                                {
+                                    if (aMasterApp.ActionStatus == "Review")
+                                    {
+                                        if (status)
+                                        {
+
+
+                                            AppraisalMaster aMaster = new AppraisalMaster();
+
+                                            aMaster.BSCAppraisalMasterId = Convert.ToInt32(mid);
+                                            aMaster.EmpInfoId = targetEmpId;
+                                            aMaster.FinancialYearId = targetFinYearId;
+
+
+
+                                            bool result = false;
+
+                                            int pk = _appPartA.SaveAppraisalSelfMasterforSupper(connection, transaction, aMaster, HttpContext.Current.Session["UserId"] != null ? HttpContext.Current.Session["UserId"].ToString() : "");
+                                            if (pk > 0)
+                                            {
+                                                DataTable dtaa =
+                                                        _appPartA.GetCheckApprisalAlreadyExist(Convert.ToInt32(mid));
+                                                if (dtaa.Rows.Count > 0)
+                                                {
+                                                    int BSCAppraisalMasterId = Convert.ToInt32(dtaa.Rows[0]["BSCAppraisalMasterId"].ToString());
+
+                                                    _appPartA.DeleteAppraisalSetupNew(connection, transaction, Convert.ToInt32(BSCAppraisalMasterId));
+
+                                                }
+
+
+                                                //DataTable dtempdata = aContractualEmpManageDAL.GetEmpInfo(" WHERE EmpInfoId='" + empInfoId.Value + "'");
+                                                AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
+                                                {
+                                                    ActionStatus = approvalStatus,
+                                                    ApproveDate = DateTime.Now,
+                                                    ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
+                                                    PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                                    ForEmpInfoId = 0,
+                                                    BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
+                                                    Comments = comments,
+                                                    CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                                    ShowStatus = "Return"
+                                                };
+                                                int id = _appPartA.SaveEmpAppLog(connection, transaction, appLogDao);
+                                                _appPartA.SaveAppraisalMasterFromAppraisalSelf(connection, transaction,
+                                                    aMasterApp.BSCAppraisalSelfMasterId.ToString());
+                                                _message = "Operation Successful...";
+                                                transaction.Commit();
+                                                return true;
+
+                                            }
+
+
+                                        }
+                                    }
+                                }
+                            }
+                            else
+                            {
+
+                                aMasterApp.ActionStatus = "Approved";
+                                bool status = _appPartA.UpdateContractural(connection, transaction, aMasterApp);
+
+                                if (status)
+                                {
+                                    AppraisalMaster aMaster = new AppraisalMaster();
+
+                                    aMaster.BSCAppraisalMasterId = mid == "" ? 0 : Convert.ToInt32(mid);
+                                    aMaster.EmpInfoId = Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString());
+                                    aMaster.FinancialYearId = int.Parse(HttpContext.Current.Session["qfinYear"].ToString());
+
+
+                                    bool result = false;
+
+                                    int pk = 1;
+                                    if (pk > 0)
+                                    {
+                                        DataTable dtempdata = _appPartA.GetEmpInfoPrevious(HttpContext.Current.Session["EmpInfoid"].ToString(),
+                                            mid);
+                                        DataTable dtempdata2 =
+                                            _appPartA.GetEmpInfoPrevious(dtempdata.Rows[0]["PreEmpInfoId"].ToString(),
+                                                mid);
+
+                                        DataTable dtempdata2empid = _appDashboard.GetEmpIdfromKPIInfo(
+                             mid);
+
+                                        if (dtempdata2empid.Rows.Count > 0)
+                                        {
+                                            AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
+                                            {
+                                                ActionStatus = "Verified",
+                                                ApproveDate = DateTime.Now,
+                                                ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
+                                                PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                                ForEmpInfoId = Convert.ToInt32(dtempdata2empid.Rows[0]["EmpInfoId"].ToString()),
+                                                BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
+                                                Comments = comments,
+                                                CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                                ShowStatus = "Verified"
+
+                                            };
+                                            _appPartA.UpdateAppLog(connection, transaction, "Review", HttpContext.Current.Session["AppLogId"].ToString());
+                                            int id = _appPartA.SaveEmpAppLog(connection, transaction, appLogDao);
+
+                                            _message = "Operation Successful...";
+                                            transaction.Commit();
+                                            return true;
+                                        }
+                                    }
+
+
+                                }
+                            }
+                        }
+                        else if (dtdata.Rows.Count > 0 && FinalApproveCount == 1 && dtSuppervisorSubmit.Rows.Count > 0)
+                        {
+                            AppraisalSelfAppLogDAO aMasterApp = new AppraisalSelfAppLogDAO();
+                            aMasterApp.BSCAppraisalSelfMasterId
+                                = Convert.ToInt32(mid);
+
+                            aMasterApp.ActionStatus = approvalStatus;
+                            bool status = _appPartA.UpdateContractural(connection, transaction, aMasterApp);
+
                             if (status)
                             {
-                                
 
                                 AppraisalMaster aMaster = new AppraisalMaster();
 
-                                aMaster.BSCAppraisalMasterId =   Convert.ToInt32(mid);
-                                aMaster.EmpInfoId = targetEmpId;
-                                aMaster.FinancialYearId = targetFinYearId;
-                              
-
+                                aMaster.BSCAppraisalMasterId = mid == "" ? 0 : Convert.ToInt32(mid);
+                                aMaster.EmpInfoId = Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString());
+                                aMaster.FinancialYearId = int.Parse(HttpContext.Current.Session["qfinYear"].ToString());
 
                                 bool result = false;
-                                
-                                    int pk = _appPartA.SaveAppraisalSelfMasterforSupper(aMaster, HttpContext.Current.Session["UserId"] != null ? HttpContext.Current.Session["UserId"].ToString() : "");
-                                    if (pk > 0)
-                                    {
 
-
-
-
-
-
-
-                                    DataTable dtaa =
-                                            _appPartA.GetCheckApprisalAlreadyExist(Convert.ToInt32(mid));
-                                        if (dtaa.Rows.Count > 0)
-                                        {
-                                            int BSCAppraisalMasterId = Convert.ToInt32(dtaa.Rows[0]["BSCAppraisalMasterId"].ToString());
-
-                                            _appPartA.DeleteAppraisalSetupNew(Convert.ToInt32(BSCAppraisalMasterId));
-
-                                        }
-
-
-                                        //DataTable dtempdata = aContractualEmpManageDAL.GetEmpInfo(" WHERE EmpInfoId='" + empInfoId.Value + "'");
-                                        AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
-                                        {
-                                            ActionStatus = approvalStatus,
-                                            ApproveDate = DateTime.Now,
-                                            ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
-                                            PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                                            ForEmpInfoId = 0,
-                                            BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
-                                            Comments = comments,
-                                            CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                                            ShowStatus = "Return"
-                                        };
-                                        int id = _appPartA.SaveEmpAppLog(appLogDao);
-                                        _appPartA.SaveAppraisalMasterFromAppraisalSelf(
-                                            aMasterApp.BSCAppraisalSelfMasterId.ToString());
-                                    _message = "Operation Successful...";
-                                    return true;
-                                   
-                                }
-                                
-
-
-                            }
-                        }
-                    }
-                }
-                else
-                {
-
-                    aMasterApp.ActionStatus = "Approved";
-                    bool status = _appPartA.UpdateContractural(aMasterApp);
-
-                    if (status)
-                    {
-                        //                        if (chkFunc.Checked && chkBehavioral.Checked)
-                        //                        {
-                        //                            SenMailForApprved(Convert.ToInt32(Request.QueryString["EmpInfoId"]), " KPI Setup modified ",
-                        //                                @"  <br/> Dear Sir, <br/>
-                        //Your KPI has been modified by Your Supervisor. <br/><br/>
-                        //please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-                        //<br/> Thank You.");
-
-                        //                        }
-
-
-                        //                        else if (chkFunc.Checked && chkBehavioral.Checked == false)
-                        //                        {
-                        //                            SenMailForApprved(Convert.ToInt32(Request.QueryString["EmpInfoId"]), " KPI Setup modified ",
-                        //                                @"  <br/> Dear Sir, <br/>
-                        //Your KPI has been modified by Your Supervisor. <br/><br/>
-                        //please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-                        //<br/> Thank You.");
-
-                        //                        }
-
-
-                        //                        else if (chkFunc.Checked == false && chkBehavioral.Checked)
-                        //                        {
-                        //                            SenMailForApprved(Convert.ToInt32(Request.QueryString["EmpInfoId"]), " KPI Setup modified ",
-                        //                                @"  <br/> Dear Sir, <br/>
-                        //Your KPI has been modified by Your Supervisor. <br/><br/>
-                        //please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-                        //<br/> Thank You.");
-
-                        //                        }
-
-
-
-
-                     
-
-                        AppraisalMaster aMaster = new AppraisalMaster();
-
-                        aMaster.BSCAppraisalMasterId = mid == "" ? 0 : Convert.ToInt32(mid);
-                        aMaster.EmpInfoId = Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString());
-                        aMaster.FinancialYearId = int.Parse(HttpContext.Current.Session["qfinYear"].ToString());
-
-
-                        bool result = false;
-                       
-                            int pk = 1;
-                            if (pk > 0)
-                            {
-
-
-
-
-
-
-
-
-                                //result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                                //result = SaveAppraisalSelfB(pk);
-
-
-
-
-
-                                DataTable dtempdata = _appPartA.GetEmpInfoPrevious(HttpContext.Current.Session["EmpInfoid"].ToString(),
-                                    mid);
-                                DataTable dtempdata2 =
-                                    _appPartA.GetEmpInfoPrevious(dtempdata.Rows[0]["PreEmpInfoId"].ToString(),
-                                        mid);
-
-                                DataTable dtempdata2empid = _appDashboard.GetEmpIdfromKPIInfo(
-                     mid);
-
-                                if (dtempdata2empid.Rows.Count > 0)
+                                if (aMasterApp.ActionStatus == "Verified")
                                 {
+                                    DataTable dtempdata = _appPartA.GetEmpInfo(" WHERE EmpInfoId='" + HttpContext.Current.Session["EmpInfoId"].ToString() + "'");
                                     AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
                                     {
-                                        ActionStatus = "Verified",
+                                        ActionStatus = approvalStatus,
                                         ApproveDate = DateTime.Now,
                                         ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
                                         PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                                        ForEmpInfoId = Convert.ToInt32(dtempdata2empid.Rows[0]["EmpInfoId"].ToString()),
+                                        ForEmpInfoId = Convert.ToInt32(dtempdata.Rows[0]["ReportingEmpId"].ToString()),
                                         BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
                                         Comments = comments,
                                         CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+
                                         ShowStatus = "Verified"
+                                    };
+                                    int id = _appPartA.SaveEmpAppLog(connection, transaction, appLogDao);
+                                }
+                                else if (aMasterApp.ActionStatus == "Approved")
+                                {
+
+                                    DataTable dtaa = _appPartA.GetCheckApprisalAlreadyExist(Convert.ToInt32(mid));
+                                    if (dtaa.Rows.Count > 0)
+                                    {
+                                        int BSCAppraisalMasterId = Convert.ToInt32(dtaa.Rows[0]["BSCAppraisalMasterId"].ToString());
+
+                                        //_appPartA.DeleteAppraisalSetupNew(connection, transaction, Convert.ToInt32(BSCAppraisalMasterId));
+
+                                    }
+
+                                    AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
+                                    {
+                                        ActionStatus = approvalStatus,
+                                        ApproveDate = DateTime.Now,
+                                        ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
+                                        PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                        ForEmpInfoId = 0,
+                                        BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
+                                        Comments = comments,
+                                        CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+
+                                        ShowStatus = approvalStatus
 
                                     };
-                                    _appPartA.UpdateAppLog("Review", HttpContext.Current.Session["AppLogId"].ToString());
-                                    int id = _appPartA.SaveEmpAppLog(appLogDao);
+                                    int id = _appPartA.SaveEmpAppLog(connection, transaction, appLogDao);
+                                    _appPartA.SaveAppraisalMasterFromAppraisalSelf(connection, transaction, aMasterApp.BSCAppraisalSelfMasterId.ToString());
+
+                                }
+                                else if (aMasterApp.ActionStatus == "Review")
+                                {
+                                    DataTable dtempdata = _appPartA.GetEmpInfoPrevious(HttpContext.Current.Session["EmpInfoid"].ToString(), mid);
+                                    DataTable dtempdata2 = _appPartA.GetEmpInfoPrevious(dtempdata.Rows[0]["PreEmpInfoId"].ToString(), mid);
+
+                                    if (dtempdata2.Rows.Count > 0)
+                                    {
+                                        AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
+                                        {
+                                            ActionStatus = "Verified",
+                                            ApproveDate = DateTime.Now,
+                                            ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
+                                            PreEmpInfoId = Convert.ToInt32(dtempdata2.Rows[0]["PreEmpInfoId"].ToString()),
+                                            ForEmpInfoId = Convert.ToInt32(dtempdata2.Rows[0]["ForEmpInfoId"].ToString()),
+                                            BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
+                                            Comments = comments,
+                                            CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
+                                            ShowStatus = "Return",
+                                        };
+                                        _appPartA.UpdateAppLog(connection, transaction, "Review", HttpContext.Current.Session["AppLogId"].ToString());
+                                        int id = _appPartA.SaveEmpAppLog(connection, transaction, appLogDao);
+                                    }
+                                    else
+                                    {
+
+                                        _message = "Please select Approval Status to Approved !!!";
+                                        transaction.Rollback();
+                                        return false;
+                                    }
+                                }
 
 
-
-                                //                                    SenMailForApprved(appLogDao.ForEmpInfoId, " KPI Setup Approval ",
-                                //                                        @"  <br/> Dear Sir, <br/>
-                                //Review your KPI. <br/><br/>
-                                //please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-                                //<br/> Thank You.");
-
-
-                                _message = "Operation Successful...";
-                                return true;
                             }
-                            }
-                         
+                            HttpContext.Current.Session["AppLogId"] = null;
 
-
-                    }
-                }
-            }
-            else if (dtdata.Rows.Count > 0 && FinalApproveCount == 1 && dtSuppervisorSubmit.Rows.Count > 0)
-            {
-                AppraisalSelfAppLogDAO aMasterApp = new AppraisalSelfAppLogDAO();
-                aMasterApp.BSCAppraisalSelfMasterId
-                    = Convert.ToInt32(mid);
-
-
-
-
-                aMasterApp.ActionStatus = approvalStatus;
-                bool status = _appPartA.UpdateContractural(aMasterApp);
-
-
-
-
-
-                if (status)
-                {
-                     
-
-                    AppraisalMaster aMaster = new AppraisalMaster();
-
-                    aMaster.BSCAppraisalMasterId = mid == "" ? 0 : Convert.ToInt32(mid);
-                    aMaster.EmpInfoId = Convert.ToInt32(HttpContext.Current.Session["qEmpId"].ToString());
-                    aMaster.FinancialYearId = int.Parse(HttpContext.Current.Session["qfinYear"].ToString());
-
-
-
-
-                    bool result = false;
-                    //if (functional.Count > 0)
-                    //{
-                    //    int pk = _appPartA.SaveAppraisalSelfMasterforSupper(aMaster, HttpContext.Current.Session["UserId"].ToString());
-                    //    if (pk > 0)
-                    //    {
-
-
-
-
-
-
-
-
-                    //        result = _appPartA.SaveAppraialSelfFunctionalDetails(functional, pk);
-                    //        result = SaveAppraisalSelfB(pk);
-                    //    }
-                    //}
-
-
-                    if (aMasterApp.ActionStatus == "Verified")
-                    {
-                        DataTable dtempdata = _appPartA.GetEmpInfo(" WHERE EmpInfoId='" + HttpContext.Current.Session["EmpInfoId"].ToString() + "'");
-                        AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
-                        {
-                            ActionStatus =approvalStatus,
-                            ApproveDate = DateTime.Now,
-                            ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
-                            PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                            ForEmpInfoId = Convert.ToInt32(dtempdata.Rows[0]["ReportingEmpId"].ToString()),
-                            BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
-                            Comments = comments,
-                            CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                            
-                            ShowStatus = "Verified"
-                        };
-                        int id = _appPartA.SaveEmpAppLog(appLogDao);
-                    }
-                    else if (aMasterApp.ActionStatus == "Approved")
-                    {
-
-                        DataTable dtaa = _appPartA.GetCheckApprisalAlreadyExist(Convert.ToInt32(mid));
-                        if (dtaa.Rows.Count > 0)
-                        {
-                            int BSCAppraisalMasterId = Convert.ToInt32(dtaa.Rows[0]["BSCAppraisalMasterId"].ToString());
-
-                            //_appPartA.DeleteAppraisalSetupNew(Convert.ToInt32(BSCAppraisalMasterId));
-
-                        }
-
-
-                        //DataTable dtempdata = aContractualEmpManageDAL.GetEmpInfo(" WHERE EmpInfoId='" + empInfoId.Value + "'");
-                        AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
-                        {
-                            ActionStatus = approvalStatus,
-                            ApproveDate = DateTime.Now,
-                            ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
-                            PreEmpInfoId = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                            ForEmpInfoId = 0,
-                            BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
-                            Comments = comments,
-                            CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-
-                            ShowStatus = approvalStatus
-
-                        };
-                        int id = _appPartA.SaveEmpAppLog(appLogDao);
-                        _appPartA.SaveAppraisalMasterFromAppraisalSelf(aMasterApp.BSCAppraisalSelfMasterId.ToString());
-
-//                        SenMailForApprved(appLogDao.ForEmpInfoId, " KPI Setup Approval ", @"  <br/> Dear Sir, <br/>
-//An Employee's KPI is waiting for your approval. <br/><br/>
-//please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-//<br/> Thank You.");
-
-
-                    }
-                    else if (aMasterApp.ActionStatus == "Review")
-                    {
-                        DataTable dtempdata = _appPartA.GetEmpInfoPrevious(HttpContext.Current.Session["EmpInfoid"].ToString(), mid);
-                        DataTable dtempdata2 = _appPartA.GetEmpInfoPrevious(dtempdata.Rows[0]["PreEmpInfoId"].ToString(), mid);
-
-                        if (dtempdata2.Rows.Count > 0)
-                        {
-                            AppraisalSelfAppLogDAO appLogDao = new AppraisalSelfAppLogDAO()
-                            {
-                                ActionStatus = "Verified",
-                                ApproveDate = DateTime.Now,
-                                ApproveBy = HttpContext.Current.Session["UserId"].ToString(),
-                                PreEmpInfoId = Convert.ToInt32(dtempdata2.Rows[0]["PreEmpInfoId"].ToString()),
-                                ForEmpInfoId = Convert.ToInt32(dtempdata2.Rows[0]["ForEmpInfoId"].ToString()),
-                                BSCAppraisalSelfMasterId = aMasterApp.BSCAppraisalSelfMasterId,
-                                Comments = comments,
-                                CommentsEMP = Convert.ToInt32(HttpContext.Current.Session["EmpInfoId"].ToString()),
-                                ShowStatus = "Return",
-                            };
-                            _appPartA.UpdateAppLog("Review", HttpContext.Current.Session["AppLogId"].ToString());
-                            int id = _appPartA.SaveEmpAppLog(appLogDao);
-
-
-
-//                            SenMailForApprved(appLogDao.ForEmpInfoId, " KPI Setup Approval ", @"  <br/> Dear Sir, <br/>
-//Review your KPI. <br/><br/>
-//please login with the below link.<br/><br/>   http://182.160.103.234:8088/
-//<br/> Thank You.");
+                            _message = "Operation Successful...";
+                            transaction.Commit();
+                            return true;
                         }
                         else
                         {
-                             
-                            _message = "Please select Approval Status to Approved !!!";
+                            _message = "Your Suppervisor or Final Approver  has not been  set yet. Please contact with HR Department !!!";
+
+                            transaction.Rollback();
                             return false;
+
                         }
+
+                        // No branch above matched a commit/rollback/return path; nothing was written, so just release the transaction.
+                        transaction.Rollback();
                     }
-
-
+                    catch (Exception)
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
                 }
-                HttpContext.Current.Session["AppLogId"] = null;
-              
-                _message = "Operation Successful...";
-                return true;
-            }
-            else
-            {
-                _message = "Your Suppervisor or Final Approver  has not been  set yet. Please contact with HR Department !!!";
-                
-                return false;
-                 
             }
 
             //bool result = false;

@@ -137,3 +137,13 @@ Respect existing architecture.
 Never modify unrelated code.
 
 Always preserve backward compatibility.
+
+---
+
+## MCP Tools
+
+### Headroom
+
+- headroom_compress — compresses large content (file, tool output, logs) to save context space, returns a hash.
+- headroom_retrieve — retrieves the original full content later using the hash.
+- headroom_stats — shows session stats on how many tokens/cost were saved.

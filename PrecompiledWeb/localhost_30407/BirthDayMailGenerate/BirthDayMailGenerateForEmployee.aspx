@@ -1,4 +1,4 @@
-﻿<%@ page language="C#" autoeventwireup="true" masterpagefile="~/MasterPages/MainMasterPage.master" inherits="BirthDayMailGenerate_BirthDayMailGenerateForEmployee, App_Web_40t4lhxi" enableeventvalidation="false" %>
+﻿<%@ page language="C#" autoeventwireup="true" masterpagefile="~/MasterPages/MainMasterPage.master" inherits="BirthDayMailGenerate_BirthDayMailGenerateForEmployee, App_Web_woyqexe4" enableeventvalidation="false" %>
 
 
 <asp:Content ID="c1" ContentPlaceHolderID="head" runat="Server">

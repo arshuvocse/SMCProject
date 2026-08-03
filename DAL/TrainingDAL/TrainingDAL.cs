@@ -93,7 +93,7 @@ namespace DAL.TrainingDAL
                     RegistrationYear, EntryBy, EntryDate, HasTin,HasVat,HasTradeLicense,HasBankSolv,Others , ContactPerson , ContactPersonCell ,ContactPersonEmail , CountryID , CompanyId )
             VALUES (@TrainingOrgName, @OrgTypeId, @OrgAddress, @IsForeign, @IsLocal , @IsInHouse , @VendorAudit, @Remarks, @OrgProfile, @Clients, @ClientsRecommendation, @LogisticsFacility, @Affiliation, 
                          @RegistrationYear, @EntryBy, @EntryDate,@HasTin,@HasVat,@HasTradeLicense,@HasBankSolv,@Others,@ContactPerson , @ContactPersonCell, @ContactPersonEmail , @CountryID , @CompanyId)";
-                result = _aCommonInternalDal.SaveDataByInsertCommandById(qString, aParamList, "HRIS_SMC");
+                result = _aCommonInternalDal.SaveDataByInsertCommandById(qString, aParamList, DataBase.H);
                 return result;
             }
             catch (Exception exception)
@@ -122,7 +122,7 @@ namespace DAL.TrainingDAL
                     aParamList.Add(new SqlParameter("@TrainingOrgId", item.TrainingOrgId));
                     string qString = @"Insert into tblTrainerInfo (TrainingOrgId, TrainerName) Values(@TrainingOrgId, @TrainerName)";
 
-                    result = _aCommonInternalDal.SaveDataByInsertCommand(qString, aParamList, "HRIS_SMC");
+                    result = _aCommonInternalDal.SaveDataByInsertCommand(qString, aParamList, DataBase.H);
                     if (result == false)
                     {
                         break;
@@ -155,7 +155,7 @@ namespace DAL.TrainingDAL
                     aParamList.Add(new SqlParameter("@CountryID", item.CountryID));
                     string qString = @"Insert into tblOfficeBranch (TrainingOrgId, BranchDetails , BranchAddress , CountryID) Values(@TrainingOrgId, @BranchDetails ,@BranchAddress , @CountryID)";
 
-                    result = _aCommonInternalDal.SaveDataByInsertCommand(qString, aParamList, "HRIS_SMC");
+                    result = _aCommonInternalDal.SaveDataByInsertCommand(qString, aParamList, DataBase.H);
                     if (result == false)
                     {
                         break;
@@ -183,7 +183,7 @@ namespace DAL.TrainingDAL
                     Left join tblCompanyInfo C on a.CompanyId = c.CompanyId
                     WHERE   IsDelete IS NULL
                     OR IsDelete = 0 " + param;
-                DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, "HRIS_SMC");
+                DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, DataBase.H);
                 return dt;
             }
             catch (Exception e)
@@ -199,7 +199,7 @@ namespace DAL.TrainingDAL
             try
             {
                 string query = @"SELECT * from  tblFinancialYear A " + param;
-                DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, "HRIS_SMC");
+                DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, DataBase.H);
                 return dt;
             }
             catch (Exception e)
@@ -229,21 +229,21 @@ namespace DAL.TrainingDAL
         {
 
             string query = @"Select * from tblTrainingOrgInfo where TrainingOrgId=" + id + " ";
-            DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, "HRIS_SMC");
+            DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, DataBase.H);
             return dt;
 
         }
         public DataTable GetLeadTrainerByOrgId(int id)
         {
             string query = @"Select * from tblTrainerInfo where  TrainingOrgId=" + id + " ";
-            DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, "HRIS_SMC");
+            DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, DataBase.H);
             return dt;
 
         }
         public DataTable GetBrunchByOrgId(int id)
         {
             string query = @"Select * from tblOfficeBranch where  TrainingOrgId=" + id + " ";
-            DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, "HRIS_SMC");
+            DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, DataBase.H);
             return dt;
 
         }
@@ -290,7 +290,7 @@ namespace DAL.TrainingDAL
                               Clients=@Clients, ClientsRecommendation=@ClientsRecommendation, LogisticsFacility = @LogisticsFacility, Affiliation=@Affiliation, CompanyId = @CompanyId,
                               RegistrationYear=@RegistrationYear, HasTin=@HasTin,HasVat=@HasVat,HasTradeLicense=@HasTradeLicense,HasBankSolv=@HasBankSolv,Others=@Others  where TrainingOrgId =@TrainingOrgId  ";
 
-            return _aCommonInternalDal.UpdateDataByUpdateCommand(query, aParamList, "HRIS_SMC");
+            return _aCommonInternalDal.UpdateDataByUpdateCommand(query, aParamList, DataBase.H);
         }
 
 
@@ -301,7 +301,7 @@ namespace DAL.TrainingDAL
                 bool result = false;
 
                 string delString = "Delete From tblTrainerInfo where TrainingOrgId =" + list.First().TrainingOrgId + "";
-                _aCommonInternalDal.DeleteDataByDeleteCommand(delString, "HRIS_SMC");
+                _aCommonInternalDal.DeleteDataByDeleteCommand(delString, DataBase.H);
 
 
                 result = list.Count > 0 ? SaveTrainer(list) : true;
@@ -322,7 +322,7 @@ namespace DAL.TrainingDAL
                 bool result = false;
 
                 string delString = "Delete From tblOfficeBranch where TrainingOrgId =" + list.First().TrainingOrgId + "";
-                _aCommonInternalDal.DeleteDataByDeleteCommand(delString, "HRIS_SMC");
+                _aCommonInternalDal.DeleteDataByDeleteCommand(delString, DataBase.H);
                 result = list.Count > 0 ? SaveBrunch(list) : true;
                 return result;
             }

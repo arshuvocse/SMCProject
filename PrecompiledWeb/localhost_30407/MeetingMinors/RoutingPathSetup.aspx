@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MeetingMinors_RoutingPathSetup, App_Web_bq3524tl" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MeetingMinors_RoutingPathSetup, App_Web_hqve0ent" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
     

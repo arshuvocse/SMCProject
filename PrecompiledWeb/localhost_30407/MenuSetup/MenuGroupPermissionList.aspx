@@ -1,4 +1,4 @@
-﻿<%@ page language="C#" autoeventwireup="true" masterpagefile="~/MasterPages/MainMasterPage.master" inherits="MenuSetup_MenuGroupPermissionList, App_Web_xnlagmbi" %>
+﻿<%@ page language="C#" autoeventwireup="true" masterpagefile="~/MasterPages/MainMasterPage.master" inherits="MenuSetup_MenuGroupPermissionList, App_Web_5tfpmkxo" %>
 
 <asp:Content ID="c1" ContentPlaceHolderID="head" runat="Server">
     <link href="../Assets/MaterialDT/dataTables.material.min.css" rel="stylesheet" />

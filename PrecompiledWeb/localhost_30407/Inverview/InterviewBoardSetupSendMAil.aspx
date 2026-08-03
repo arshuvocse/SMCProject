@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" validaterequest="false" autoeventwireup="true" inherits="Inverview_InterviewBoardSetupSendMAil, App_Web_wp5vnc1g" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" validaterequest="false" autoeventwireup="true" inherits="Inverview_InterviewBoardSetupSendMAil, App_Web_ybsqdmgv" %>
 
 <%@ Register Assembly="FreeTextBox" Namespace="FreeTextBoxControls" TagPrefix="FTB" %>
 

@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MeetingMinors_CategoryView, App_Web_1rw3tpfi" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="MeetingMinors_CategoryView, App_Web_f551tzp0" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="head" Runat="Server">
 

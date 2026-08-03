@@ -23,7 +23,7 @@ namespace DAL.TrainingDAL
                     Left join tblCompanyInfo C on a.CompanyId = c.CompanyId
                     WHERE   IsDelete IS NULL
                     OR IsDelete = 0 " + param;
-                DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, "HRIS_SMC");
+                DataTable dt = _aCommonInternalDal.DataContainerDataTable(query, DataBase.H);
                 return dt;
             }
             catch (Exception e)

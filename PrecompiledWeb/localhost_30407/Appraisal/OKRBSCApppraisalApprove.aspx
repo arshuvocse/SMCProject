@@ -1,4 +1,4 @@
-﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Appraisal_OKRBSCApppraisalApprove, App_Web_4i5tsonz" %>
+﻿<%@ page title="" language="C#" masterpagefile="~/MasterPages/MainMasterPage.master" autoeventwireup="true" inherits="Appraisal_OKRBSCApppraisalApprove, App_Web_tyvbaauf" %>
 
 <%@ Register TagPrefix="cc1" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
 <%@ Register TagPrefix="asp" Namespace="AjaxControlToolkit" Assembly="AjaxControlToolkit, Version=16.1.0.0, Culture=neutral, PublicKeyToken=28f01b0e84b6d53e" %>
@@ -1463,7 +1463,17 @@ TargetControlID="SelfScore" FilterType="Custom" ValidChars="0123456789."></cc1:F
                                              
                                          
                                             </p>
-                                            <div id="gridContainer1SUP" style="height: auto; overflow: auto; width: auto;">
+                                            <style type="text/css">
+                                                #gridContainer1SUP { overflow-x: hidden; overflow-y: auto; }
+                                                #gridContainer1SUP table.AddToListCssTable { table-layout: fixed; width: 100% !important; }
+                                                #gridContainer1SUP table.AddToListCssTable td, #gridContainer1SUP table.AddToListCssTable th {
+                                                    word-wrap: break-word; word-break: break-word; white-space: normal;
+                                                }
+                                                #gridContainer1SUP table.AddToListCssTable td input, #gridContainer1SUP table.AddToListCssTable td textarea, #gridContainer1SUP table.AddToListCssTable td select, #gridContainer1SUP table.AddToListCssTable td span, #gridContainer1SUP table.AddToListCssTable td label {
+                                                    width: 100% !important; max-width: 100%; box-sizing: border-box;
+                                                }
+                                            </style>
+                                            <div id="gridContainer1SUP" style="height: auto; width: auto;">
 
                                                 <asp:GridView runat="server" ShowFooter="true" AutoGenerateColumns="False" Width="100%" ID="gv_AppraisalFuncSUP" CssClass="AddToListCssTable" OnPreRender="gv_DocumentUpload_PreRender" DataKeyNames="MidYearStatus,AppraisalSelfFucAreaId,Dimension">
 
@@ -1603,7 +1613,7 @@ TargetControlID="SelfScore" FilterType="Custom" ValidChars="0123456789."></cc1:F
 
                                                         <asp:TemplateField HeaderText="Supervisor<br>Mark">
                                                             <ItemTemplate>
-                                                                <asp:TextBox runat="server"   Width="80px"  ID="txtMark" AutoPostBack="True" OnTextChanged="SupervisorMark_OnTextChanged" CssClass="form-control  form-control-sm" TextMode="Number" Text='<%#Eval("SupervisorMark") %>'></asp:TextBox>
+                                                                <asp:TextBox runat="server"   Width="80px"  ID="txtMark" AutoPostBack="True" OnTextChanged="SupervisorMark_OnTextChanged" onkeyup="__doPostBack(this.name,'')" CssClass="form-control  form-control-sm" TextMode="Number" Text='<%#Eval("SupervisorMark") %>'></asp:TextBox>
 
 
                                                                 <cc1:FilteredTextBoxExtender ID="FilteresfsafsadTextBoxExtenderqty" runat="server"
@@ -2855,6 +2865,56 @@ TargetControlID="SupervisorScore" FilterType="Custom" ValidChars="0123456789."><
 
         }
 
+    </script>
+    <script type="text/javascript">
+        (function () {
+            var gridScrollPositions = {};
+            var lastFocused = null;
+
+            function saveGridScrollPositions() {
+                var containers = document.querySelectorAll("#gridContainer1SUP");
+                for (var i = 0; i < containers.length; i++) {
+                    var el = containers[i];
+                    gridScrollPositions[el.id] = { left: el.scrollLeft, top: el.scrollTop };
+                }
+
+                lastFocused = null;
+                var active = document.activeElement;
+                if (active && active.id && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
+                    lastFocused = { id: active.id };
+                }
+            }
+
+            function restoreGridScrollPositions() {
+                var containers = document.querySelectorAll("#gridContainer1SUP");
+                for (var i = 0; i < containers.length; i++) {
+                    var el = containers[i];
+                    var pos = gridScrollPositions[el.id];
+                    if (pos) {
+                        el.scrollLeft = pos.left;
+                        el.scrollTop = pos.top;
+                    }
+                }
+
+                if (lastFocused) {
+                    var el = document.getElementById(lastFocused.id);
+                    if (el) {
+                        el.focus();
+                        try {
+                            var val = el.value;
+                            el.value = "";
+                            el.value = val;
+                        } catch (e) { }
+                    }
+                }
+            }
+
+            if (typeof (Sys) !== "undefined" && Sys.WebForms && Sys.WebForms.PageRequestManager) {
+                var prm = Sys.WebForms.PageRequestManager.getInstance();
+                prm.add_beginRequest(saveGridScrollPositions);
+                prm.add_endRequest(restoreGridScrollPositions);
+            }
+        })();
     </script>
 </asp:Content>
 

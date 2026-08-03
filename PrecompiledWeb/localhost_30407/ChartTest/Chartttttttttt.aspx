@@ -1,4 +1,4 @@
-﻿<%@ page language="C#" autoeventwireup="true" inherits="ChartTest_Chartttttttttt, App_Web_fyxfgnkd" %>
+﻿<%@ page language="C#" autoeventwireup="true" inherits="ChartTest_Chartttttttttt, App_Web_nfknjyz2" %>
 
 <!DOCTYPE html>
 

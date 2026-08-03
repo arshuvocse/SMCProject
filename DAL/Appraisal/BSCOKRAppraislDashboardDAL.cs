@@ -1478,6 +1478,116 @@ FROM tblAppraisalMaster aax
                 throw exception;
             }
         }
+        // Transaction-aware overloads so the Draft/Submit flow in OKRBSCAppraisalDashboardSelf.aspx.cs's
+        // btn_Save_OnClick can run SaveEmpAppLog, UpdateContractural and UpdateIsMidYearStatus on the SAME
+        // connection/transaction as BSCAppraisalFunctionalPartDAL.SaveAppraisalMasterFromAppraisalSelf, instead
+        // of each call opening its own connection and committing independently - previously a failure partway
+        // through this sequence (e.g. the second SaveEmpAppLog call) could leave tblBSCAppraisalMaster inserted
+        // and tblBSCAppraisalMasterAppLog only partially written, with no way to roll back. Caller owns
+        // BeginTransaction/Commit/Rollback (see BSCAppraisalFunctionalPartDAL.OpenTransactionalConnection).
+        public int SaveEmpAppLog(SqlConnection connection, SqlTransaction transaction, AppraisalMasterAppLogDAO appLogDao)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@AppraisalMasterId", appLogDao.AppraisalMasterId));
+            aParameters.Add(new SqlParameter("@PreEmpInfoId", appLogDao.PreEmpInfoId));
+            aParameters.Add(new SqlParameter("@ForEmpInfoId", appLogDao.ForEmpInfoId));
+            aParameters.Add(new SqlParameter("@Version", appLogDao.Version));
+            aParameters.Add(new SqlParameter("@ApproveBy", appLogDao.ApproveBy));
+            aParameters.Add(new SqlParameter("@ApproveDate", appLogDao.ApproveDate));
+            aParameters.Add(new SqlParameter("@ActionStatus", appLogDao.ActionStatus));
+            aParameters.Add(new SqlParameter("@Comments", appLogDao.Comments));
+            aParameters.Add(new SqlParameter("@CommentEmpId", HttpContext.Current.Session["EmpInfoId"].ToString()));
+
+            string query = @"INSERT INTO dbo.tblBSCAppraisalMasterAppLog
+                            (
+                            BSCAppraisalMasterId,
+                            PreEmpInfoId,
+                            ForEmpInfoId,
+                            Version,
+                            ApproveBy,
+                            ApproveDate,
+                            ActionStatus,Comments,CommentEmpId
+                            )
+                            VALUES(
+                            @AppraisalMasterId,
+                            @PreEmpInfoId,
+                            @ForEmpInfoId,
+                            (SELECT (COUNT(*)+1) FROM dbo.tblBSCAppraisalMasterAppLog WHERE BSCAppraisalMasterId=@AppraisalMasterId),
+                            @ApproveBy,
+                            @ApproveDate,
+                            @ActionStatus,@Comments,@CommentEmpId
+                            ); select scope_identity() as ID";
+
+            return ExecuteScalarInt(connection, transaction, query, aParameters);
+        }
+
+        public bool UpdateContractural(SqlConnection connection, SqlTransaction transaction, AppraisalMasterAppLogDAO aMaster)
+        {
+            if (aMaster.AppraisalMasterId <= 0)
+            {
+                return true;
+            }
+
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@AppraisalMasterId", aMaster.AppraisalMasterId));
+            aParameters.Add(new SqlParameter("@ActionStatus", aMaster.ActionStatus));
+
+            string query = @"update tblBSCAppraisalMaster set CurrentStatus=@ActionStatus,SelfApprove='Approved'  where BSCAppraisalMasterId = @AppraisalMasterId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        // Transaction-aware overload so OKRBSCApppraisalApprove.aspx.cs's btn_Save_OnClick can run this update
+        // on the same connection/transaction as UpdateContractural/SaveEmpAppLog in the "Review" branches -
+        // otherwise a failure after this update but before SaveEmpAppLog would leave the app-log row marked
+        // Reviewed with no corresponding new log entry.
+        public bool UpdateAppLog(SqlConnection connection, SqlTransaction transaction, string status, string id)
+        {
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@AppraisalMasterAppLogId", id));
+            aParameters.Add(new SqlParameter("@ActionStatus", status));
+
+            string query =
+                @"update tblAppraisalMasterAppLog set ActionStatus=@ActionStatus  where AppraisalMasterAppLogId = @AppraisalMasterAppLogId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        public bool UpdateIsMidYearStatus(SqlConnection connection, SqlTransaction transaction, int id, bool MidYear)
+        {
+            if (id <= 0)
+            {
+                return true;
+            }
+
+            List<SqlParameter> aParameters = new List<SqlParameter>();
+            aParameters.Add(new SqlParameter("@AppraisalMasterId", id));
+            aParameters.Add(new SqlParameter("@IsMidYearStatus", MidYear));
+
+            string query = @"update tblBSCAppraisalSelfMaster set IsMidYearStatus=@IsMidYearStatus   where BSCAppraisalSelfMasterId = @AppraisalMasterId";
+
+            return ExecuteNonQuery(connection, transaction, query, aParameters) > 0;
+        }
+
+        private static int ExecuteNonQuery(SqlConnection connection, SqlTransaction transaction, string queryString, List<SqlParameter> aSqlParameterlist)
+        {
+            using (SqlCommand command = new SqlCommand(queryString, connection, transaction))
+            {
+                command.Parameters.AddRange(aSqlParameterlist.ToArray());
+                return command.ExecuteNonQuery();
+            }
+        }
+
+        private static int ExecuteScalarInt(SqlConnection connection, SqlTransaction transaction, string queryString, List<SqlParameter> aSqlParameterlist)
+        {
+            using (SqlCommand command = new SqlCommand(queryString, connection, transaction))
+            {
+                command.Parameters.AddRange(aSqlParameterlist.ToArray());
+                object result = command.ExecuteScalar();
+                return result == null || result == DBNull.Value ? 0 : Convert.ToInt32(result);
+            }
+        }
+
         public DataTable GetEmpInfo(string param)
         {
             try

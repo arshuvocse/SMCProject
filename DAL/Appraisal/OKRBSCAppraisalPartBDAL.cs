@@ -54,14 +54,61 @@ namespace DAL.Appraisal
            }
            catch (Exception ex)
            {
-                
+
                throw;
            }
-           
+
+       }
+
+       // Transaction-aware overload so the delete+insert of behavioral-area rows runs on the same
+       // connection/transaction as SaveAppraisalMaster in btnBehave_OnClick - previously each insert
+       // opened its own connection and committed independently, so a failure partway through the loop
+       // could leave some rows saved and others not, with no way to roll back what had already committed.
+       public bool SaveAppraisalPartB(SqlConnection connection, SqlTransaction transaction, List<AppraisalBehaveArea> appraisal, int id)
+       {
+           string delQ = @"delete from tblBSCAppraisalBehaveArea where BSCAppraisalSelfMasterId = " + id + "";
+           ExecuteNonQuery(connection, transaction, delQ, new List<SqlParameter>());
+
+           bool result = false;
+
+           foreach (var item in appraisal)
+           {
+               List<SqlParameter> aParameters = new List<SqlParameter>();
+               aParameters.Add(new SqlParameter("@AppraisalMasterId", item.AppraisalMasterId));
+               aParameters.Add(new SqlParameter("@AppraisalSelfMasterId", item.AppraisalSelfMasterId));
+               aParameters.Add(new SqlParameter("@SkillInfo", item.SkillInfo));
+               aParameters.Add(new SqlParameter("@SupportingEmp", item.SupportingEmp));
+               aParameters.Add(new SqlParameter("@Score", item.Score));
+               aParameters.Add(new SqlParameter("@SetScore", item.SetScore));
+               aParameters.Add(new SqlParameter("@SelfScore", item.SelfScore));
+               aParameters.Add(new SqlParameter("@SupervisorScore", item.SupervisorScore));
+               aParameters.Add(new SqlParameter("@Comments", (object)item.Comments ?? DBNull.Value));
+               aParameters.Add(new SqlParameter("@MidYearSuperScore", (object)item.MidYearSuperScore ?? DBNull.Value));
+
+               string query = @"Insert into tblBSCAppraisalBehaveArea ( SetScore, BSCAppraisalMasterId, SkillInfo, SupportingEmp, Score,BSCAppraisalSelfMasterId,SelfScore , SupervisorScore, Comments,MidYearSuperScore)
+                    values (@SetScore, @AppraisalMasterId, @SkillInfo, @SupportingEmp, @Score,@AppraisalSelfMasterId,@SelfScore , @SupervisorScore, @Comments, @MidYearSuperScore)";
+
+               int inserted = ExecuteNonQuery(connection, transaction, query, aParameters);
+               result = inserted > 0;
+               if (!result)
+               {
+                   return false;
+               }
+           }
+           return result;
+       }
+
+       private static int ExecuteNonQuery(SqlConnection connection, SqlTransaction transaction, string queryString, List<SqlParameter> aSqlParameterlist)
+       {
+           using (SqlCommand command = new SqlCommand(queryString, connection, transaction))
+           {
+               command.Parameters.AddRange(aSqlParameterlist.ToArray());
+               return command.ExecuteNonQuery();
+           }
        }
 
 
-        
+
        public bool SaveAppraisalPartBHR(List<AppraisalBehaveArea> appraisal  , int id)
        {
            try
@@ -227,30 +274,35 @@ delete from tblBSCAppraisalBehaveArea where BSCAppraisalSelfMasterId = " + id + 
        }
        public bool SaveDocumentDetails(List<AppraisalInfoDocumentDAO> aList, int masterid)
        {
-           try
+           // Delete + re-insert of the document rows must run as one unit: the old code ran the delete
+           // and each insert on its own connection via ClsCommonInternalDAL, so a failure partway through
+           // the insert loop left the master's documents deleted with only some rows re-inserted. Everything
+           // below now runs on a single SqlConnection/SqlTransaction so a failure anywhere rolls back the whole save.
+           using (SqlConnection connection = new SqlConnection(DAL.MAIN_FUNCTION.DB_Connection.GenerateString(DataBase.H)))
            {
-               List<SqlParameter> aParametersd = new List<SqlParameter>();
-               aParametersd.Add(new SqlParameter("@AppraisalMasterId", masterid));
-               string queryDel = @"DELETE FROM [dbo].[tblBSCOKRAppraisalInfoDocument]
+               connection.Open();
+               using (SqlTransaction transaction = connection.BeginTransaction())
+               {
+                   try
+                   {
+                       List<SqlParameter> aParametersd = new List<SqlParameter>();
+                       aParametersd.Add(new SqlParameter("@AppraisalMasterId", masterid));
+                       string queryDel = @"DELETE FROM [dbo].[tblBSCOKRAppraisalInfoDocument]
       WHERE  BSCAppraisalMasterId=@AppraisalMasterId";
 
-               bool delRes = _aCommonInternalDal.DeleteDataByDeleteCommand(queryDel, aParametersd, DataBase.HRDB);
+                       ExecuteNonQuery(connection, transaction, queryDel, aParametersd);
 
+                       bool result = false;
+                       foreach (var item in aList)
+                       {
+                           List<SqlParameter> aParameters = new List<SqlParameter>();
 
-               bool result = false;
-               foreach (var item in aList)
-               {
-                   List<SqlParameter> aParameters = new List<SqlParameter>();
+                           aParameters.Add(new SqlParameter("@AppraisalMasterId", masterid));
+                           aParameters.Add(new SqlParameter("@DocumentLink", item.DocumentLink));
+                           aParameters.Add(new SqlParameter("@DocumentNote", item.DocumentNote));
+                           aParameters.Add(new SqlParameter("@FileName", item.FileName));
 
-                   aParameters.Add(new SqlParameter("@AppraisalMasterId", masterid));
-                   aParameters.Add(new SqlParameter("@DocumentLink", item.DocumentLink));
-                   aParameters.Add(new SqlParameter("@DocumentNote", item.DocumentNote));
-                   aParameters.Add(new SqlParameter("@FileName", item.FileName));
-
-
-
-
-                   string query = @"INSERT INTO [dbo].[tblBSCOKRAppraisalInfoDocument]
+                           string query = @"INSERT INTO [dbo].[tblBSCOKRAppraisalInfoDocument]
            ([BSCAppraisalMasterId]
            ,[DocumentLink]
            ,[DocumentNote]
@@ -260,23 +312,25 @@ delete from tblBSCAppraisalBehaveArea where BSCAppraisalSelfMasterId = " + id + 
            ,@DocumentLink
            ,@DocumentNote
            ,@FILENAME)";
-                   result = _aCommonInternalDal.SaveDataByInsertCommand(query, aParameters, DataBase.HRDB);
+                           int rows = ExecuteNonQuery(connection, transaction, query, aParameters);
+                           result = rows > 0;
 
-                   if (result == false)
-                   {
-                       return false;
+                           if (result == false)
+                           {
+                               transaction.Rollback();
+                               return false;
+                           }
+                       }
+
+                       transaction.Commit();
+                       return result;
                    }
-
-
+                   catch (Exception)
+                   {
+                       transaction.Rollback();
+                       throw;
+                   }
                }
-               return result;
-
-
-           }
-           catch (Exception x)
-           {
-
-               throw;
            }
        }
        public bool SaveTrainingNeeds(List<AppraisalTrainingNeeds> aList)
@@ -315,12 +369,51 @@ delete from tblBSCAppraisalBehaveArea where BSCAppraisalSelfMasterId = " + id + 
        }
 
 
+       // Transaction-aware overload so the delete+insert of training-needs rows runs on the same
+       // connection/transaction as the caller (btnTrainSave_OnClick), instead of each call opening its
+       // own connection and committing independently, which could leave a partial delete/insert on failure.
+       public bool SaveTrainingNeeds(SqlConnection connection, SqlTransaction transaction, List<AppraisalTrainingNeeds> aList)
+       {
+           string delQ = "delete from tblBSCAppraisalTrainingNeeds where BSCAppraisalMasterId = " +
+                         aList[0].AppraisalMasterId + " ";
+           ExecuteNonQuery(connection, transaction, delQ, new List<SqlParameter>());
+
+           bool result = false;
+           foreach (var item in aList)
+           {
+               List<SqlParameter> aParameters = new List<SqlParameter>();
+               aParameters.Add(new SqlParameter("@TrainingNeeds", item.TrainingNeeds));
+               aParameters.Add(new SqlParameter("@AppraisalMasterId", item.AppraisalMasterId));
+               aParameters.Add(new SqlParameter("@TrainingStart", item.TrainingStart));
+               aParameters.Add(new SqlParameter("@TrainingEnd", item.TrainingEnd));
+               aParameters.Add(new SqlParameter("@Quater", item.Quater));
+               string query = @"insert into tblBSCAppraisalTrainingNeeds(BSCAppraisalMasterId, TrainingNeeds, TrainingStart, TrainingEnd,Quater) values(@AppraisalMasterId, @TrainingNeeds, @TrainingStart, @TrainingEnd,@Quater)";
+
+               int inserted = ExecuteNonQuery(connection, transaction, query, aParameters);
+               result = inserted > 0;
+               if (!result)
+               {
+                   return false;
+               }
+           }
+           return result;
+       }
+
+       // Transactional: the archive+delete batch and the re-insert must succeed or fail together.
+       // Previously each ran on its own connection via ClsCommonInternalDAL, so a failure on the
+       // insert left the master's final-status row archived and deleted with nothing re-inserted.
+       // Both statements now run on a single SqlConnection/SqlTransaction, matching the pattern
+       // used by SaveDocumentDetails in this same file.
        public bool SaaveFinalStatus(AppraisalFinalStatus astatus)
        {
-           try
+           using (SqlConnection connection = new SqlConnection(DAL.MAIN_FUNCTION.DB_Connection.GenerateString(DataBase.H)))
            {
-               bool result = false;
-               string delquery = @"
+               connection.Open();
+               using (SqlTransaction transaction = connection.BeginTransaction())
+               {
+                   try
+                   {
+                       string delquery = @"
 INSERT INTO [dbo].[tblBSCAppraisalFinalStatusHR]
            ([BSCAppraisalMasterId]
            ,[TotalScore]
@@ -349,41 +442,49 @@ INSERT INTO [dbo].[tblBSCAppraisalFinalStatusHR]
            ,[Note]
            ,[Justification]
            ,[DocumentLink]
-           ,[FileName] from tblBSCAppraisalFinalStatus  where BSCAppraisalMasterId =   " + astatus.BSCAppraisalMasterId + @" 
+           ,[FileName] from tblBSCAppraisalFinalStatus  where BSCAppraisalMasterId =   " + astatus.BSCAppraisalMasterId + @"
 
 Delete from tblBSCAppraisalFinalStatus where  BSCAppraisalMasterId = " + astatus.BSCAppraisalMasterId + " ";
 
-               bool del = _aCommonInternalDal.DeleteDataByDeleteCommand(delquery, DataBase.HRDB);
-               List<SqlParameter> aParameters = new List<SqlParameter>();
-               aParameters.Add(new SqlParameter("@AppraisalMasterId", (object)astatus.BSCAppraisalMasterId ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@FinalStatus", (object)astatus.FinalStatus ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@Justification", (object)astatus.Justification ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@TotalScore", (object)astatus.TotalScore ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@GeneralIncrement", (object)astatus.GeneralIncrement ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@SpecialIncrement", (object)astatus.SpecialIncrement ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@SpecialStep", (object)astatus.SpecialStep ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@IsPromotion", (object)astatus.IsPromotion ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@Other", (object)astatus.Other ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@Note", (object)astatus.Note ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@Pip", (object)astatus.Pip ?? DBNull.Value));
+                       ExecuteNonQuery(connection, transaction, delquery, new List<SqlParameter>());
 
-               aParameters.Add(new SqlParameter("@DocumentLink", (object)astatus.DocumentLink ?? DBNull.Value));
-               aParameters.Add(new SqlParameter("@FileName", (object)astatus.FileName ?? DBNull.Value));
+                       List<SqlParameter> aParameters = new List<SqlParameter>();
+                       aParameters.Add(new SqlParameter("@AppraisalMasterId", (object)astatus.BSCAppraisalMasterId ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@FinalStatus", (object)astatus.FinalStatus ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@Justification", (object)astatus.Justification ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@TotalScore", (object)astatus.TotalScore ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@GeneralIncrement", (object)astatus.GeneralIncrement ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@SpecialIncrement", (object)astatus.SpecialIncrement ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@SpecialStep", (object)astatus.SpecialStep ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@IsPromotion", (object)astatus.IsPromotion ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@Other", (object)astatus.Other ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@Note", (object)astatus.Note ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@Pip", (object)astatus.Pip ?? DBNull.Value));
 
+                       aParameters.Add(new SqlParameter("@DocumentLink", (object)astatus.DocumentLink ?? DBNull.Value));
+                       aParameters.Add(new SqlParameter("@FileName", (object)astatus.FileName ?? DBNull.Value));
 
-               string query = @"Insert into tblBSCAppraisalFinalStatus 
-                            (BSCAppraisalMasterId, TotalScore, FinalStatus, GeneralIncrement, SpecialIncrement,SpecialStep, IsPromotion, Pip , Other , Note, Justification,DocumentLink,FileName) 
+                       string query = @"Insert into tblBSCAppraisalFinalStatus
+                            (BSCAppraisalMasterId, TotalScore, FinalStatus, GeneralIncrement, SpecialIncrement,SpecialStep, IsPromotion, Pip , Other , Note, Justification,DocumentLink,FileName)
                             values(@AppraisalMasterId, @TotalScore, @FinalStatus, @GeneralIncrement, @SpecialIncrement, @SpecialStep, @IsPromotion, @Pip , @Other , @Note,@Justification,@DocumentLink,@FileName)";
-               result = _aCommonInternalDal.SaveDataByInsertCommand(query, aParameters, DataBase.HRDB);
+                       int inserted = ExecuteNonQuery(connection, transaction, query, aParameters);
+                       bool result = inserted > 0;
 
+                       if (!result)
+                       {
+                           transaction.Rollback();
+                           return false;
+                       }
 
-               return result;
-
-           }
-           catch (Exception ex)
-           {
-
-               throw;
+                       transaction.Commit();
+                       return result;
+                   }
+                   catch (Exception)
+                   {
+                       transaction.Rollback();
+                       throw;
+                   }
+               }
            }
        }
 

@@ -53,7 +53,7 @@ namespace DAL.MasterSetup_DAL
           //aSqlParameterlist.Add(new SqlParameter("@DeleteDate", DateTime.Now));
           bool result = false;
           string query = @"Delete from tblEmployeeApprovalByOpearationDetail where  Operation =" + id + " and  CompanyId = '" + com + "'";
-             aCommonInternalDal.DeleteDataByDeleteCommand(query, "HRIS_SMC");
+             aCommonInternalDal.DeleteDataByDeleteCommand(query, DataBase.H);
             return result;
           //return aCommonInternalDal.DeleteDataByDeleteCommand("DeleteHRApprovalEmployee", aSqlParameterlist, DataBase.HRDB);
       }
