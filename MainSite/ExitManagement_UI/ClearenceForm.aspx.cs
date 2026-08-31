@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.SqlClient;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -9,7 +10,6 @@ using System.Net.Mail;
 using System.Web;
 using System.Web.UI;
 using System.Web.UI.WebControls;
-using System.Transactions;
 using DAL.Appraisal;
 using DAL.COMMON_DAL;
 using DAL.Survey;
@@ -432,14 +432,15 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
         {
             int? forwardedEmpIdForMail = null;
 
-            using (TransactionScope scope = new TransactionScope())
+            SqlTransaction transaction;
+            using (SqlConnection connection = aExitDal.OpenTransactionalConnection(out transaction))
             {
                 try
                 {
                     if (chkIsForword.Checked)
                     {
                         //Save resource
-                        Int32 masterId = aExitDal.SaveExitMasterInfo(PrepareDateForMasterSaveForSaveandForward());
+                        Int32 masterId = aExitDal.SaveExitMasterInfo(connection, transaction, PrepareDateForMasterSaveForSaveandForward());
 
                         if (masterId > 0)
                         {
@@ -457,19 +458,19 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                                 DocA.FileName = hfFileName.Value.ToString();
                                 DocA.DocumentLink = hfDocumentLink.Value.ToString();
                                 DocA.DocumentNote = lbl_DocumentNote.Text.Trim();
-                             
+
                                 DocList.Add(DocA);
                             }
 
-                            aExitDal.SaveDocumentDetails(DocList, masterId);
+                            aExitDal.SaveDocumentDetails(connection, transaction, DocList, masterId);
 
-                            Int32 detailId = SaveDetailInformation(masterId);
+                            Int32 detailId = SaveDetailInformation(connection, transaction, masterId);
 
                             if (hfDivision.Value == "48")
                             {
-                                bool status = aExitDal.DeleteDataForClearance(Convert.ToInt32(hfEmpInfoId.Value));
+                                bool status = aExitDal.DeleteDataForClearance(connection, transaction, Convert.ToInt32(hfEmpInfoId.Value));
 
-                                Int32 ClearanceId = aExitDal.SaveClearanceInfo(DataPrepareForSave(), masterId, Session["UserId"].ToString());
+                                Int32 ClearanceId = aExitDal.SaveClearanceInfo(connection, transaction, DataPrepareForSave(), masterId, Session["UserId"].ToString());
                             }
 
                             if (detailId > 0)
@@ -478,6 +479,7 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                                 if (hfSetInfo.Value == "Dep")
                                 {
                                     sts = aExitDal.DeleteResourceDataForDepartment(
+                                        connection, transaction,
                                         int.Parse(Request.QueryString["EMPID"]),
                                         Convert.ToInt32(Session["DepartmentId"].ToString()),
                                         Request.QueryString["ApprovalStatus"].ToString(),
@@ -487,16 +489,17 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                                 else
                                 {
                                     sts = aExitDal.DeleteResourceDataForDepartment(
+                                        connection, transaction,
                                         int.Parse(Request.QueryString["EMPID"]),
                                         Convert.ToInt32(Session["DivisionId"].ToString()),
                                         Request.QueryString["ApprovalStatus"].ToString(),
                                         GetExitMasterId(),
                                         GetExitDetailId());
                                 }
-                             
+
                                 {
 
-                                    SaveDetailInformation();
+                                    SaveDetailInformation(connection, transaction);
 
 
                                 }
@@ -505,6 +508,7 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                         //
                         int forwardedEmpId = Convert.ToInt32(ddlEmpInfoList.SelectedValue);
                         bool isForwarded = aExitDal.UpdateForwardtoOtherEmpExitDetail(
+                            connection, transaction,
                             Convert.ToInt32(hfEmpInfoId.Value),
                             Convert.ToInt32(Session["EmpInfoIdLat"]),
                             forwardedEmpId,
@@ -516,7 +520,7 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                             throw new InvalidOperationException("Employee clearance could not be forwarded.");
                         }
 
-                        scope.Complete();
+                        transaction.Commit();
                         forwardedEmpIdForMail = forwardedEmpId;
 
                         ScriptManager.RegisterStartupScript(this, this.GetType(),
@@ -530,18 +534,37 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                         if (valida())
                         {
 
-                            Int32 masterId = aExitDal.SaveExitMasterInfo(PrepareDateForMasterSave());
+                            Int32 masterId = aExitDal.SaveExitMasterInfo(connection, transaction, PrepareDateForMasterSave(connection, transaction));
 
                             if (masterId > 0)
                             {
-                               
-                                Int32 detailId = SaveDetailInformation(masterId);
+
+                                List<MiscellaneousInfoDocumentDAO> DocList = new List<MiscellaneousInfoDocumentDAO>();
+
+                                for (int i = 0; i < gv_Doc.Rows.Count; i++)
+                                {
+                                    HiddenField hfDocumentLink = (HiddenField)gv_Doc.Rows[i].FindControl("hfDocumentLink");
+                                    Label lbl_DocumentNote = (Label)gv_Doc.Rows[i].FindControl("lbl_DocumentNote");
+                                    HiddenField hfFileName = (HiddenField)gv_Doc.Rows[i].FindControl("hfFileName");
+
+
+                                    MiscellaneousInfoDocumentDAO DocA = new MiscellaneousInfoDocumentDAO();
+                                    DocA.FileName = hfFileName.Value.ToString();
+                                    DocA.DocumentLink = hfDocumentLink.Value.ToString();
+                                    DocA.DocumentNote = lbl_DocumentNote.Text.Trim();
+
+                                    DocList.Add(DocA);
+                                }
+
+                                aExitDal.SaveDocumentDetails(connection, transaction, DocList, masterId);
+
+                                Int32 detailId = SaveDetailInformation(connection, transaction, masterId);
 
                                 if (hfDivision.Value == "48")
                                 {
-                                    bool status = aExitDal.DeleteDataForClearance(Convert.ToInt32(hfEmpInfoId.Value));
+                                    bool status = aExitDal.DeleteDataForClearance(connection, transaction, Convert.ToInt32(hfEmpInfoId.Value));
 
-                                    Int32 ClearanceId = aExitDal.SaveClearanceInfo(DataPrepareForSave(), masterId, Session["UserId"].ToString());
+                                    Int32 ClearanceId = aExitDal.SaveClearanceInfo(connection, transaction, DataPrepareForSave(), masterId, Session["UserId"].ToString());
                                 }
 
                                 if (detailId > 0)
@@ -550,6 +573,7 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                                     if (hfSetInfo.Value == "Dep")
                                     {
                                         sts = aExitDal.DeleteResourceDataForDepartment(
+                                            connection, transaction,
                                             int.Parse(Request.QueryString["EMPID"]),
                                             Convert.ToInt32(Session["DepartmentId"].ToString()),
                                             Request.QueryString["ApprovalStatus"].ToString(),
@@ -559,36 +583,19 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                                     else
                                     {
                                         sts = aExitDal.DeleteResourceDataForDepartment(
+                                            connection, transaction,
                                             int.Parse(Request.QueryString["EMPID"]),
                                             Convert.ToInt32(Session["DivisionId"].ToString()),
                                             Request.QueryString["ApprovalStatus"].ToString(),
                                             GetExitMasterId(),
                                             GetExitDetailId());
                                     }
-                                      
-                                  
-
-                                        SaveDetailInformation();
 
 
-                                    
-                                    ClearenceFormDal aEmployeeInfoListReportDAL = new ClearenceFormDal();
 
+                                        SaveDetailInformation(connection, transaction);
 
-                                    DataTable Suppervisor =
-                                           aEmployeeInfoListReportDAL.GetResourceInfoforSuppervisor(
-                                               Convert.ToInt32(int.Parse(Request.QueryString["ExitMasterId"])));
-                                    string appro =
-                                     (Request.QueryString["ApprovalStatus"].Trim());
-
-                                    if (appro == "as Supervisor")
-                                    {
-                                        if (Suppervisor.Rows.Count > 0)
-                                        {
-                                        }
-                                    }
-                                    
-                                    scope.Complete();
+                                    transaction.Commit();
 
                                     ScriptManager.RegisterStartupScript(this, this.GetType(),
                                         "alert",
@@ -604,6 +611,7 @@ public partial class Survey_ClearenceForm : System.Web.UI.Page
                 }
                 catch (Exception ex)
                 {
+                    transaction.Rollback();
                     ShowMessageBox("Error: " + ex.Message);
                 }
             }
@@ -772,12 +780,12 @@ Please log in to HRIS for details.<br/>
         return true;
     }
 
-    private Int32 SaveDetailInformation()
+    private Int32 SaveDetailInformation(SqlConnection connection, SqlTransaction transaction)
     {
         Int32 retVal;
         try
         {
-            retVal = aExitDal.SaveClearenceDetail2(PrepareJobLocationDataForSaveDetail());
+            retVal = aExitDal.SaveClearenceDetail2(connection, transaction, PrepareJobLocationDataForSaveDetail());
         }
         catch (Exception ex)
         {
@@ -788,12 +796,12 @@ Please log in to HRIS for details.<br/>
         return retVal;
     }
 
-    private Int32 SaveDetailInformation(Int32 val)
+    private Int32 SaveDetailInformation(SqlConnection connection, SqlTransaction transaction, Int32 val)
     {
         Int32 retVal;
         try
         {
-            retVal = aExitDal.SaveClearenceDetail(PrepareJobLocationDataForSaveDetail(val));
+            retVal = aExitDal.SaveClearenceDetail(connection, transaction, PrepareJobLocationDataForSaveDetail(val));
         }
         catch (Exception ex)
         {
@@ -969,12 +977,12 @@ Please log in to HRIS for details.<br/>
 
     }
 
-    private ClearenceFormDao PrepareDateForMasterSave()
+    private ClearenceFormDao PrepareDateForMasterSave(SqlConnection connection, SqlTransaction transaction)
     {
 
         DataTable aTable = aExitDal.GetUserDepartmentId(Convert.ToInt32(Session["UserId"]));
 
-        aExitDal.UpdateEmpExitDetail(GetExitMasterId(),
+        aExitDal.UpdateEmpExitDetail(connection, transaction, GetExitMasterId(),
                      Convert.ToInt32(Session["EmpInfoIdLat"]), int.Parse(Request.QueryString["ExitDetailId"]));
 
         int departmentId = 0;
@@ -1419,11 +1427,12 @@ Please log in to HRIS for details.<br/>
 
         if (valida())
         {
-            using (TransactionScope scope = new TransactionScope())
+            SqlTransaction transaction;
+            using (SqlConnection connection = aExitDal.OpenTransactionalConnection(out transaction))
             {
                 try
                 {
-                    DataTable dtata = aExitDal.CheckClearence(Convert.ToInt32(hfExitMasterId.Value),
+                    DataTable dtata = aExitDal.CheckClearence(connection, transaction, Convert.ToInt32(hfExitMasterId.Value),
                         Convert.ToInt32(hfExitDetailId.Value),
                         Convert.ToInt32(Session["EmpInfoIdLat"]));
                     if (dtata.Rows.Count > 0)
@@ -1435,7 +1444,7 @@ Please log in to HRIS for details.<br/>
                         throw new InvalidOperationException("The original clearance approver could not be found.");
                     }
 
-                    bool isForwardedBack = aExitDal.UpdateForwardBackEmpExitDetail(Convert.ToInt32(hfEmpInfoId.Value),
+                    bool isForwardedBack = aExitDal.UpdateForwardBackEmpExitDetail(connection, transaction, Convert.ToInt32(hfEmpInfoId.Value),
                         id, id, int.Parse(Request.QueryString["ExitDetailId"]), lblRemarks.Text.Trim());
 
                     if (!isForwardedBack)
@@ -1444,11 +1453,11 @@ Please log in to HRIS for details.<br/>
                     }
 
                     //Save resource
-                    Int32 masterId = aExitDal.SaveExitMasterInfo(PrepareDateForMasterSaveForSaveandForward());
+                    Int32 masterId = aExitDal.SaveExitMasterInfo(connection, transaction, PrepareDateForMasterSaveForSaveandForward());
 
                     if (masterId > 0)
                     {
-                        Int32 detailId = SaveDetailInformation(masterId);
+                        Int32 detailId = SaveDetailInformation(connection, transaction, masterId);
                         List<MiscellaneousInfoDocumentDAO> DocList = new List<MiscellaneousInfoDocumentDAO>();
 
                         for (int i = 0; i < gv_Doc.Rows.Count; i++)
@@ -1466,12 +1475,12 @@ Please log in to HRIS for details.<br/>
                             DocList.Add(DocA);
                         }
 
-                        aExitDal.SaveDocumentDetails(DocList, masterId);
+                        aExitDal.SaveDocumentDetails(connection, transaction, DocList, masterId);
                         if (hfDivision.Value == "48")
                         {
-                            bool status = aExitDal.DeleteDataForClearance(Convert.ToInt32(hfEmpInfoId.Value));
+                            bool status = aExitDal.DeleteDataForClearance(connection, transaction, Convert.ToInt32(hfEmpInfoId.Value));
 
-                            Int32 ClearanceId = aExitDal.SaveClearanceInfo(DataPrepareForSave(), masterId, Session["UserId"].ToString());
+                            Int32 ClearanceId = aExitDal.SaveClearanceInfo(connection, transaction, DataPrepareForSave(), masterId, Session["UserId"].ToString());
                         }
                         if (detailId > 0)
                         {
@@ -1479,6 +1488,7 @@ Please log in to HRIS for details.<br/>
                             if (hfSetInfo.Value == "Dep")
                             {
                                 sts = aExitDal.DeleteResourceDataForDepartment(
+                                    connection, transaction,
                                     int.Parse(Request.QueryString["EMPID"]),
                                     Convert.ToInt32(Session["DepartmentId"].ToString()),
                                     Request.QueryString["ApprovalStatus"].ToString(),
@@ -1488,6 +1498,7 @@ Please log in to HRIS for details.<br/>
                             else
                             {
                                 sts = aExitDal.DeleteResourceDataForDepartment(
+                                    connection, transaction,
                                     int.Parse(Request.QueryString["EMPID"]),
                                     Convert.ToInt32(Session["DivisionId"].ToString()),
                                     Request.QueryString["ApprovalStatus"].ToString(),
@@ -1497,7 +1508,7 @@ Please log in to HRIS for details.<br/>
 
                             {
 
-                                SaveDetailInformation();
+                                SaveDetailInformation(connection, transaction);
 
 
                             }
@@ -1505,25 +1516,8 @@ Please log in to HRIS for details.<br/>
 
 
                     }
-                    //
 
-                    ClearenceFormDal aEmployeeInfoListReportDAL = new ClearenceFormDal();
-
-
-                    DataTable Suppervisor =
-                           aEmployeeInfoListReportDAL.GetResourceInfoforSuppervisor(
-                               Convert.ToInt32(int.Parse(Request.QueryString["ExitMasterId"])));
-                    string appro =
-                     (Request.QueryString["ApprovalStatus"].Trim());
-
-                    if (appro == "as Supervisor")
-                    {
-                        if (Suppervisor.Rows.Count > 0)
-                        {
-                        }
-                    }
-
-                    scope.Complete();
+                    transaction.Commit();
                     forwardBackEmpIdForMail = id;
 
                     ScriptManager.RegisterStartupScript(this, this.GetType(),
@@ -1533,6 +1527,7 @@ Please log in to HRIS for details.<br/>
                 }
                 catch (Exception ex)
                 {
+                    transaction.Rollback();
                     ShowMessageBox("Error: " + ex.Message);
                 }
             }
